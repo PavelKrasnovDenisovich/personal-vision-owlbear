@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171917">
+  <meta name="theme-color" content="#0d0d0e">
   <title>Книга партии — заметки ведущего</title>
   <script>if(new URLSearchParams(location.search).has('item'))document.documentElement.style.visibility='hidden';</script>
   <style>
@@ -244,6 +244,57 @@
       .slot-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
       .modal-foot { flex-wrap: wrap; }.modal-foot > .button { margin-right: auto; }
     }
+    /* Final charcoal / ember palette: reserve green exclusively for initiative feedback. */
+    body { background:radial-gradient(ellipse at 75% -10%,#24170f 0,transparent 32rem),#0d0d0e; color:#fff; }
+    .sidebar { background:#111112f2; }
+    .brand-mark { background:linear-gradient(145deg,#382215,#171311);border-color:#80502d;color:#f3a45e; }
+    .side-label,.subtitle,.section-caption,.stat-sub,.attribute-source,.slot-level,.search-icon,.tab-count { color:#c2c0bd; }
+    .character-row.active { background:#e7833518;border-color:#e7833540; }
+    .avatar { background:#302016;color:#ffb36d; }
+    .status-dot { background:#f1994d;box-shadow:0 0 10px #f1994d55; }
+    .search-wrap input,.field input,.field select,.field textarea { background:#111112;color:#fff; }
+    .search-wrap input:focus,.field input:focus,.field select:focus,.field textarea:focus { border-color:#e99750;box-shadow:0 0 0 3px #e9975017; }
+    .icon-button,.button { background:#1d1d1f;color:#fff;border-color:#414044; }
+    .button:hover,.icon-button:hover { background:#29292b;border-color:#6a5545; }
+    .button.primary { background:#e98a3e;color:#21140b;border-color:#e98a3e; }
+    .button.primary:hover { background:#f5a85e; }
+    .tab.active { color:#ffad61;border-bottom-color:#e98a3e; }
+    .record,.stat-card,.attribute,.slot-card,.prose,.action-entry,.quick-spell-row { background:linear-gradient(145deg,#1b1b1d,#131314); }
+    .record:hover,.record[open] { border-color:#85542f; }
+    .tier-bar { background:#e98a3e; }.tier-bar.gold { background:#efbd49; }.tier-bar.blue { background:#76bfe8; }.tier-bar.rose { background:#db6750; }
+    .pill.tier-low { color:#ffad61;background:#e98a3e18; }.pill.tier-high { color:#ffda70;background:#efbd4918; }
+    .hp-bar { background:#302b27; }.hp-bar span { background:linear-gradient(90deg,#bc4b31,#ed8740); }
+    .attribute-actions button { border-color:#704224;background:#2c1d13;color:#ffe1c3; }
+    .attribute-actions button:hover { background:#402717;border-color:#dc8239; }
+    .attribute-mod { color:#ffad61; }
+    .presentation-card { border-color:#654126;background:linear-gradient(135deg,#211a15,#151414); }
+    .figure-board { background:radial-gradient(ellipse at center,#271b14,#121213 68%); }
+    .figure path,.figure circle { fill:#332116;stroke:#cc8244; }
+    .hotspot { border-color:#82522e;background:#211911ed;color:#ffc27d; }
+    .hotspot:hover { background:#392416;border-color:#e89a4f; }
+    .quick-damage { border-color:#a34330;background:#3e1e19;color:#ffc0a8; }
+    .quick-damage:hover { background:#56251d; }
+    .quick-heal { border-color:#c59c32;background:#3d3216;color:#ffe27a; }
+    .quick-heal:hover { background:#58461b; }
+    .hp-mode .selected { border-color:#e39b4b;color:#ffc170;background:#302014; }
+    .roll-result .die { border-color:#cb783b;background:radial-gradient(circle at 35% 28%,#38251a,#171311 68%);box-shadow:0 0 0 12px #e8893a18,0 0 70px #e8893a25; }
+    .roll-result .total { color:#ffad61; }
+    .spell-slot-choice { border-color:#59402c;background:#1b1815; }
+    .spell-slot-choice:hover:not(:disabled) { border-color:#e9944a;background:#2b1d13; }
+    .dialog,.action-dialog { background:#181819; }
+    .toast { background:#e98a3e;color:#21140b; }
+    .empty-state { border-color:#514139;background:#ffffff03;color:#d0cbc5; }
+    dialog { background:#181819;border-color:#484448; }
+    dialog::backdrop { background:#070708d9; }
+    .stat-card,.attribute,.slot-card,.roll-breakdown>div,.action-entry,.quick-spell-row,.spell-slot-panel { border-color:#39383a;background:#181819; }
+    .record-body,.prose,.attribute-name,.field label,.text-button,.tab,.source-row,.uses-control { color:#f1efec; }
+    .record-note,.callout { color:#ffd184; }
+    .icon-button.mini { border-color:#5a3b24;background:#241a13;color:#ffd09a; }
+    .icon-button.mini:hover { border-color:#d4823f;background:#352317; }
+    .hp-controls .mini { border-color:#a14a32;background:#3d211a;color:#ffc3a9; }
+    .stat-value,.attribute-score,.slot-count { color:#fffaf4; }
+    .roll-result { background:#09090af5; }
+    .action-entry:hover,.quick-spell-row:hover { border-color:#c87a3c; }
   </style>
 </head>
 <body>
@@ -569,12 +620,16 @@
     function openRecordEditor(ch=current(),section=null,id=null) {
       if(!ch)return; const chosen=section|| (activeTab==='spells'?'spells':activeTab==='inventory'?'inventory':'abilities'); const old=id?(ch[chosen]||[]).find(r=>r.id===id):null;
       const color=old?.color||'low';
+      const oldActivation=String(old?.actionType||old?.activationType||'').toLocaleLowerCase('ru');
+      const bonusSelected=/бонус|bonus|right/.test(`${oldActivation} ${old?.category||''} ${old?.actionSide||old?.action_side||old?.hand||''}`.toLocaleLowerCase('ru'));
+      const reactionSelected=/реакц|reaction/.test(oldActivation);
+      const actionSelected=/^action$|действие/.test(oldActivation);
       let body=`${field('Название','name',old?.name||'','text',chosen==='inventory'?'Например, Зелье лечения':'Например, Контрзаклинание')}<div class="form-grid">${field('Категория','category',old?.category||'','text','Реакция, особенность, предмет…')}${field(chosen==='spells'?'Уровень заклинания':'Тир','tier',old?.tier||'','text',chosen==='spells'?'Например, 3 уровень или заговор':'Например, высокий тир')}</div>`;
       if(chosen==='inventory'){
-        body+=`<div class="form-grid">${numField('Количество','quantity',old?.quantity??1)}<div class="field"><label for="f-color">Тир предмета</label><select id="f-color" name="color"><option value="low" ${color==='low'?'selected':''}>Обычный · зелёный</option><option value="mid" ${color==='mid'?'selected':''}>Редкий · синий</option><option value="high" ${color==='high'?'selected':''}>Очень редкий / важный · золотой</option></select></div></div><div class="form-grid"><div class="field"><label for="f-equipped">Надет или при себе</label><select id="f-equipped" name="equipped"><option value="false" ${!old?.equipped?'selected':''}>Нет</option><option value="true" ${old?.equipped?'selected':''}>Да</option></select></div><div class="field"><label for="f-important">Важный предмет</label><select id="f-important" name="important"><option value="false" ${!old?.important?'selected':''}>Нет</option><option value="true" ${old?.important?'selected':''}>Да</option></select></div></div>`;
+        body+=`<div class="form-grid">${numField('Количество','quantity',old?.quantity??1)}<div class="field"><label for="f-color">Тир предмета</label><select id="f-color" name="color"><option value="low" ${color==='low'?'selected':''}>Обычный · янтарный</option><option value="mid" ${color==='mid'?'selected':''}>Редкий · синий</option><option value="high" ${color==='high'?'selected':''}>Очень редкий / важный · золотой</option></select></div></div><div class="form-grid"><div class="field"><label for="f-equipped">Надет или при себе</label><select id="f-equipped" name="equipped"><option value="false" ${!old?.equipped?'selected':''}>Нет</option><option value="true" ${old?.equipped?'selected':''}>Да</option></select></div><div class="field"><label for="f-important">Важный предмет</label><select id="f-important" name="important"><option value="false" ${!old?.important?'selected':''}>Нет</option><option value="true" ${old?.important?'selected':''}>Да</option></select></div></div>`;
       } else {
-        body+=`<div class="form-grid"><div class="field"><label for="f-section">Раздел</label><select id="f-section" name="section"><option value="abilities" ${chosen==='abilities'?'selected':''}>Способность</option><option value="spells" ${chosen==='spells'?'selected':''}>Заклинание</option></select></div><div class="field"><label for="f-color">Цветовая метка</label><select id="f-color" name="color"><option value="low" ${color==='low'?'selected':''}>Зелёная · низкий</option><option value="mid" ${color==='mid'?'selected':''}>Синяя · средний</option><option value="high" ${color==='high'?'selected':''}>Золотая · высокий</option></select></div></div>`;
-        if(chosen==='abilities')body+=`<div class="form-grid"><div class="field"><label for="f-kind">Тип способности</label><select id="f-kind" name="kind"><option value="active" ${!old?.passive?'selected':''}>Активная / расходуемая</option><option value="passive" ${old?.passive?'selected':''}>Пассивная / постоянная</option></select></div>${numField('Использований между отдыхом (0 — без счётчика)','usesMax',old?.usesMax??0)}</div><div class="field"><label for="f-recovery">Восстановление</label><select id="f-recovery" name="recovery"><option value="short" ${old?.recovery==='short'?'selected':''}>Короткий отдых</option><option value="long" ${!old?.recovery||old?.recovery==='long'?'selected':''}>Долгий отдых</option><option value="manual" ${old?.recovery==='manual'?'selected':''}>Вручную / другое</option></select></div>`;
+        body+=`<div class="form-grid"><div class="field"><label for="f-section">Раздел</label><select id="f-section" name="section"><option value="abilities" ${chosen==='abilities'?'selected':''}>Способность</option><option value="spells" ${chosen==='spells'?'selected':''}>Заклинание</option></select></div><div class="field"><label for="f-color">Цветовая метка</label><select id="f-color" name="color"><option value="low" ${color==='low'?'selected':''}>Янтарная · низкий</option><option value="mid" ${color==='mid'?'selected':''}>Синяя · средний</option><option value="high" ${color==='high'?'selected':''}>Золотая · высокий</option></select></div></div>`;
+        if(chosen==='abilities')body+=`<div class="form-grid"><div class="field"><label for="f-kind">Тип способности</label><select id="f-kind" name="kind"><option value="active" ${!old?.passive?'selected':''}>Активная / расходуемая</option><option value="passive" ${old?.passive?'selected':''}>Пассивная / постоянная</option></select></div>${numField('Использований между отдыхом (0 — без счётчика)','usesMax',old?.usesMax??0)}</div><div class="field"><label for="f-actionType">Тип хода в боевой панели</label><select id="f-actionType" name="actionType"><option value="" ${!oldActivation?'selected':''}>Определять автоматически</option><option value="action" ${actionSelected?'selected':''}>Действие</option><option value="bonus_action" ${bonusSelected?'selected':''}>Бонусное действие</option><option value="reaction" ${reactionSelected?'selected':''}>Реакция</option></select></div><div class="field"><label for="f-recovery">Восстановление</label><select id="f-recovery" name="recovery"><option value="short" ${old?.recovery==='short'?'selected':''}>Короткий отдых</option><option value="long" ${!old?.recovery||old?.recovery==='long'?'selected':''}>Долгий отдых</option><option value="manual" ${old?.recovery==='manual'?'selected':''}>Вручную / другое</option></select></div>`;
       }
       body+=`${field('Описание','summary',old?.summary||'','textarea','Что делает запись?')}${chosen!=='inventory'?`<div class="form-grid">${field('Формула броска при активации','rollFormula',old?.rollFormula||'','text','Например, 1d20+8')}${field('Формула урона / лечения','effectFormula',old?.effectFormula||'','text','Например, 1d8+4')}</div>${chosen==='spells'?field('Прибавка за каждый уровень ячейки выше','upcastEffectFormula',old?.upcastEffectFormula||'','text','Например, 1d8'):''}${chosen==='abilities'?field('Добавочный урон к атаке','extraDamageFormula',old?.extraDamageFormula||'','text','Например, 3d6 для скрытой атаки'):''}<div class="field"><label for="f-rollEffect">Что делает эффект?</label><select id="f-rollEffect" name="rollEffect"><option value="none" ${!old?.rollEffect||old.rollEffect==='none'?'selected':''}>Только показать бросок</option><option value="damage" ${old?.rollEffect==='damage'?'selected':''}>Показать урон цели</option><option value="heal" ${old?.rollEffect==='heal'?'selected':''}>Восстановить HP персонажа</option></select></div>`:''}<div class="field"><label for="f-note">Заметка ведущего</label><textarea class="short" id="f-note" name="note" placeholder="Свои напоминания, ограничения, ситуация применения…">${esc(old?.note||'')}</textarea></div>`;
       openDialog(old?'Изменить запись':'Новая запись',body,{type:'record',characterId:ch.id,id:old?.id||null,section:chosen},!!old);
@@ -601,7 +656,7 @@
       else if(ctx.type==='record') {
         if(!data.name.trim()){ $('#f-name').focus();return; }
         const ch=state.characters.find(x=>x.id===ctx.characterId); const destination=ctx.section==='inventory'?'inventory':data.section; const prior=(ch[destination]||[]).find(r=>r.id===ctx.id);
-        const record={id:ctx.id||makeId(),name:data.name.trim(),category:(data.category||'').trim(),tier:(data.tier||'').trim(),color:data.color||'low',summary:(data.summary||'').trim(),note:(data.note||'').trim(),rollFormula:(data.rollFormula||'').trim(),effectFormula:(data.effectFormula||'').trim(),upcastEffectFormula:(data.upcastEffectFormula||'').trim(),extraDamageFormula:(data.extraDamageFormula||'').trim(),rollEffect:data.rollEffect||'none'};
+        const record={id:ctx.id||makeId(),name:data.name.trim(),category:(data.category||'').trim(),tier:(data.tier||'').trim(),color:data.color||'low',summary:(data.summary||'').trim(),note:(data.note||'').trim(),rollFormula:(data.rollFormula||'').trim(),effectFormula:(data.effectFormula||'').trim(),upcastEffectFormula:(data.upcastEffectFormula||'').trim(),extraDamageFormula:(data.extraDamageFormula||'').trim(),rollEffect:data.rollEffect||'none',actionType:chosen==='abilities'?(data.actionType||''):''};
         if(destination==='inventory'){record.quantity=Math.max(0,Number(data.quantity)||0);record.equipped=data.equipped==='true';record.important=data.important==='true'}
         if(destination==='abilities'){
           record.passive=data.kind==='passive';record.usesMax=record.passive?0:Math.max(0,Number(data.usesMax)||0);record.usesLeft=record.usesMax?Math.min(record.usesMax,Number(prior?.usesLeft??record.usesMax)):0;record.recovery=data.recovery||'long';
