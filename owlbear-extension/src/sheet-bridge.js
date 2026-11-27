@@ -79,7 +79,7 @@ function chooseGifFile() {
   });
 }
 
-async function uploadPresentation(characterId, app) {
+async function uploadPresentationAsset() {
   const file = await chooseGifFile();
   if (!file) return;
   const looksLikeGif = file.type === "image/gif" || file.name.toLocaleLowerCase("en").endsWith(".gif");
@@ -91,18 +91,34 @@ async function uploadPresentation(characterId, app) {
     const data = await file.arrayBuffer();
     const gif = new File([data], file.name, { type: "image/gif" });
     await OBR.assets.uploadImages([buildImageUpload(gif).name(file.name).build()], "PROP");
-    OBR.notification.show("GIF загружен в Owlbear. Выбери его в открывшейся библиотеке, чтобы привязать к персонажу.");
-    const selected = await OBR.assets.downloadImages(false, file.name, "PROP");
+    OBR.notification.show("GIF добавлен в библиотеку Owlbear. Теперь нажми «Выбрать GIF» и выбери его из библиотеки.");
+  } catch (error) {
+    console.error("Не удалось добавить GIF для представления", error);
+    OBR.notification.show("Не удалось добавить GIF в библиотеку Owlbear.");
+  }
+}
+
+async function selectPresentationAsset(characterId, app) {
+  try {
+    const selected = await OBR.assets.downloadImages(false);
     const asset = selected?.[0];
-    if (!asset?.image?.url) {
-      OBR.notification.show("GIF загружен, но не выбран. Нажми «Загрузить GIF» ещё раз и выбери его в библиотеке.");
+    if (!asset) return;
+    if (!asset.image?.url) throw new Error("Selected asset has no image URL");
+    const isGif = asset.image.mime === "image/gif" || String(asset.name || "").toLocaleLowerCase("en").endsWith(".gif");
+    if (!isGif) {
+      OBR.notification.show("Выбранный файл не распознан как GIF. Выбери GIF-анимацию.");
       return;
     }
-    app.setPresentation(characterId, { url: asset.image.url, name: asset.name || file.name });
-    OBR.notification.show(`GIF привязан: ${asset.name || file.name}`);
+    app.setPresentation(characterId, {
+      url: asset.image.url,
+      name: asset.name || "GIF",
+      width: Number(asset.image.width) || 0,
+      height: Number(asset.image.height) || 0,
+    });
+    OBR.notification.show(`GIF выбран: ${asset.name || "анимация"}`);
   } catch (error) {
-    console.error("Не удалось загрузить GIF для представления", error);
-    OBR.notification.show("Не удалось загрузить или выбрать GIF в библиотеке Owlbear.");
+    console.error("Не удалось выбрать GIF для представления", error);
+    OBR.notification.show("Не удалось выбрать GIF из библиотеки Owlbear.");
   }
 }
 
@@ -117,6 +133,8 @@ async function showPresentation(characterId, app) {
       type: "show",
       url: character.presentation.url,
       name: character.name,
+      width: character.presentation.width || 0,
+      height: character.presentation.height || 0,
       sentAt: Date.now(),
     }, { destination: "ALL" });
   } catch (error) {
@@ -140,7 +158,8 @@ OBR.onReady(async () => {
     return;
   }
   window.partyBookPresentation = {
-    upload: (characterId) => uploadPresentation(characterId, app),
+    upload: () => uploadPresentationAsset(),
+    select: (characterId) => selectPresentationAsset(characterId, app),
     show: (characterId) => showPresentation(characterId, app),
   };
 

@@ -76,15 +76,28 @@ OBR.onReady(async () => {
     const data = event.data;
     if (data?.type !== "show" || typeof data.url !== "string" || typeof data.name !== "string") return;
     if (!/^https:\/\//i.test(data.url) || Date.now() - Number(data.sentAt || 0) > 30000) return;
+    const sourceWidth = Number(data.width);
+    const sourceHeight = Number(data.height);
+    let width = 760;
+    let height = 520;
+    if (sourceWidth > 0 && sourceHeight > 0) {
+      const ratio = sourceWidth / sourceHeight;
+      width = Math.min(820, 650 * ratio);
+      height = width / ratio;
+      if (height > 650) { height = 650; width = height * ratio; }
+      width = Math.max(320, Math.round(width));
+      height = Math.max(280, Math.round(height));
+    }
     const url = new URL("./presentation.html", location.href);
     url.searchParams.set("image", data.url);
-    url.searchParams.set("name", data.name);
+    url.searchParams.set("width", String(sourceWidth || 0));
+    url.searchParams.set("height", String(sourceHeight || 0));
     try {
       await OBR.modal.open({
         id: presentationModalId,
         url: url.href,
-        width: 680,
-        height: 470,
+        width,
+        height,
         hideBackdrop: true,
         hidePaper: true,
       });
