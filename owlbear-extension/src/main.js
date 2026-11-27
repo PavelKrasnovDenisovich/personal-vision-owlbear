@@ -46,6 +46,7 @@ function render(message = "") {
     const max = Math.max(0, Number(hp?.max) || 0);
     const pct = max ? Math.min(100, current / max * 100) : 0;
     const temp = Math.max(0, Number(hp?.temp) || 0);
+    const armorClass = character?.stats?.ac ?? tokenHp[token.id]?.ac ?? "";
     const tokenStep = selectedSteps[token.id] ?? 1;
     const dead = character
       ? (character.statusEffects || []).some((s) => s.id === "dead")
@@ -55,8 +56,11 @@ function render(message = "") {
     const avatar = imageUrl
       ? `<img src="${esc(imageUrl)}" alt="${esc(token.name || "Токен")}">`
       : `<span>${dead ? "💀" : "🎲"}</span>`;
+    const acBadge = character
+      ? `<span class="ac-shield" title="Класс доспеха ${esc(armorClass || "не задан")}" aria-label="КД ${esc(armorClass || "не задан")}"><svg viewBox="0 0 36 40" aria-hidden="true"><path d="M18 2 33 8v10c0 9.5-5.8 15.8-15 20C8.8 33.8 3 27.5 3 18V8z"/></svg><b>${esc(armorClass || "—")}</b></span>`
+      : `<label class="ac-shield ac-shield-edit" title="Нажми, чтобы изменить КД"><svg viewBox="0 0 36 40" aria-hidden="true"><path d="M18 2 33 8v10c0 9.5-5.8 15.8-15 20C8.8 33.8 3 27.5 3 18V8z"/></svg><input type="number" min="0" max="99" value="${esc(armorClass)}" placeholder="КД" data-token-ac="${esc(token.id)}" aria-label="Класс доспеха для ${esc(token.name)}"></label>`;
     return `<article class="token-card ${dead ? "is-dead" : ""}">
-      <div class="token-top"><div class="initiative-order">${index + 1}</div><div class="token-avatar">${avatar}${dead ? `<span class="death-mark" title="Мёртв">💀</span>` : ""}</div><div class="token-title"><strong>${esc(token.name || "Без имени")}</strong><small>${character ? `${esc(character.name)} <span class="ac-badge" title="Класс доспеха"><span class="ac-badge-icon" aria-hidden="true">🛡</span> КД ${esc(character.stats?.ac ?? "—")}</span>` : "Без листа персонажа"}${dead ? " · МЁРТВ" : ""}</small></div>${character ? `<button class="quick-actions-trigger" type="button" data-quick-actions="${esc(token.id)}" title="Быстрые действия персонажа" aria-label="Открыть действия ${esc(character.name)}">⚔</button>` : ""}<label class="initiative-control"><small>ИНИЦ.</small><span class="initiative-entry"><button class="roll-initiative" type="button" data-roll-initiative="${esc(token.id)}" title="Бросить инициативу" aria-label="Бросить инициативу для ${esc(token.name)}">🎲</button><input type="number" step="1" data-initiative="${esc(token.id)}" value="${initiative}" placeholder="—" aria-label="Текущая инициатива для ${esc(token.name)}"></span></label><div class="hp-number">${current}<small> / ${max}</small></div></div>
+      <div class="token-top"><div class="initiative-order">${index + 1}</div><div class="token-avatar">${avatar}${dead ? `<span class="death-mark" title="Мёртв">💀</span>` : ""}</div><div class="token-title"><strong>${esc(token.name || "Без имени")}</strong><small>${character ? esc(character.name) : "Без листа персонажа"}${dead ? " · МЁРТВ" : ""}</small></div><div class="token-tools">${acBadge}${character ? `<button class="quick-actions-trigger" type="button" data-quick-actions="${esc(token.id)}" title="Быстрые действия персонажа" aria-label="Открыть действия ${esc(character.name)}">⚔</button>` : ""}<label class="initiative-control" title="Инициатива"><span class="initiative-entry"><button class="roll-initiative" type="button" data-roll-initiative="${esc(token.id)}" title="Бросить инициативу" aria-label="Бросить инициативу для ${esc(token.name)}">🎲</button><input type="number" step="1" data-initiative="${esc(token.id)}" value="${initiative}" placeholder="ИНИЦ." aria-label="Текущая инициатива для ${esc(token.name)}"></span></label></div><div class="hp-number">${current}<small> / ${max}</small></div></div>
       ${character ? `<div class="hp-meter"><span style="width:${pct}%"></span></div>${temp ? `<div class="temp-hp">Временные HP: ${temp}</div>` : `<div class="temp-hp">&nbsp;</div>`}` : `<div class="standalone-hp"><label>ТЕКУЩИЕ HP<input type="number" min="0" step="1" value="${current}" data-token-hp="current" data-token-id="${esc(token.id)}"></label><label>МАКС. HP<input type="number" min="0" step="1" value="${max}" data-token-hp="max" data-token-id="${esc(token.id)}"></label></div><div class="hp-meter"><span style="width:${pct}%"></span></div>`}
       <div class="change-controls"><div class="mode-toggle"><button class="mode-button ${mode === "damage" ? "selected damage" : ""}" data-mode="damage" aria-label="Урон">−</button><button class="mode-button ${mode === "heal" ? "selected heal" : ""}" data-mode="heal" aria-label="Лечение">＋</button></div><div class="slider-wrap"><div class="slider-caption"><span>${mode === "damage" ? "Урон" : "Лечение"}</span><b>${mode === "damage" ? "−" : "+"}${tokenStep} HP</b></div><input type="range" min="1" max="50" step="1" value="${tokenStep}" data-step="${esc(token.id)}" aria-label="Размер изменения HP от 1 до 50"></div><button class="apply-change ${mode}" data-apply="${esc(token.id)}">${mode === "damage" ? "Нанести" : "Вылечить"}</button></div>
       <button class="exclude-token" data-exclude-token="${esc(token.id)}">Убрать из боя</button>
@@ -90,6 +94,13 @@ function render(message = "") {
     if (record.current > 0) record.dead = false;
     localStorage.setItem(TOKEN_HP_KEY, JSON.stringify(tokenHp));
     render(`${tokens.find((token) => token.id === tokenId)?.name || "Токен"}: HP обновлены.`);
+  }));
+  root.querySelectorAll("[data-token-ac]").forEach((input) => input.addEventListener("change", () => {
+    const tokenId = input.dataset.tokenAc;
+    const record = tokenHp[tokenId] ||= { current: 0, max: 0, temp: 0, dead: false };
+    record.ac = input.value.trim() === "" ? null : Math.max(0, Math.min(99, Number(input.value) || 0));
+    localStorage.setItem(TOKEN_HP_KEY, JSON.stringify(tokenHp));
+    render(`${tokens.find((token) => token.id === tokenId)?.name || "Токен"}: КД ${record.ac ?? "не задан"}.`);
   }));
   root.querySelectorAll("[data-exclude-token]").forEach((button) => button.addEventListener("click", () => {
     excluded = [...new Set([...excluded, button.dataset.excludeToken])];
@@ -169,10 +180,15 @@ function openQuickActions(tokenId) {
   const currentCharacter = () => findCharacter(tokenId);
   const saveState = () => { localStorage.setItem(STATE_KEY, JSON.stringify(state)); render(); };
   const categoryFor = (entry, type) => {
-    const text = `${entry.category || ""} ${entry.activation || ""}`.toLocaleLowerCase("ru");
-    if (/реакц|reaction|свободн|free action/.test(text)) return null;
-    if (/бонус|дополнительн|bonus/.test(text)) return "bonus";
-    if (/действие|атака|action/.test(text)) return "action";
+    if (entry.bonusAction === true || entry.isBonusAction === true) return "bonus";
+    const side = String(entry.actionSide ?? entry.action_side ?? entry.hand ?? entry.side ?? "").toLocaleLowerCase("ru");
+    if (/^(right|bonus|бонус|правая|правый|правую)$/.test(side)) return "bonus";
+    if (/^(left|action|действие|левая|левый|левую)$/.test(side)) return "action";
+    const text = [entry.category, entry.activation, entry.actionType, entry.action_type, entry.actionCategory, entry.action_category, entry.actionSide, entry.action_side, entry.hand, entry.side, entry.cost, entry.type, entry.activationType, entry.activation_type]
+      .filter((value) => value !== null && value !== undefined).join(" ").toLocaleLowerCase("ru");
+    if (/реакц|reaction|свободн|free.?action/.test(text)) return null;
+    if (/бонус|дополнительн|bonus|right.?hand|прав\w*\s*рук|bonus.?action/.test(text)) return "bonus";
+    if (/действие|атака|action|основн|left.?hand|лев\w*\s*рук/.test(text)) return "action";
     return type === "ability" ? "action" : (type === "spell" ? "action" : null);
   };
   const entriesFor = (kind) => {
