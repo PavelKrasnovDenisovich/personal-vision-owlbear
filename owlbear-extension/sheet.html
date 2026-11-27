@@ -642,16 +642,24 @@
           target.spellSlots ||= {};
           for(const [level,slot] of Object.entries(incoming.spellSlots))if(slot&&Number(level)>=1&&Number(level)<=9){const old=target.spellSlots[level];const max=slot.max==null?Number(old?.max)||0:Math.max(0,Number(slot.max)||0);const remaining=Number(old?.max)>0?old.remaining:(slot.remaining==null?max:slot.remaining);target.spellSlots[level]={max,remaining:Math.max(0,Math.min(max,Number(remaining)||0))}}
         }
-        for(const section of ['abilities','spells','inventory'])if(Array.isArray(incoming[section])){
+        const flattenRecords=value=>Array.isArray(value)?value.flatMap(flattenRecords):value&&typeof value==='object'?(typeof value.name==='string'?[value]:Object.values(value).flatMap(flattenRecords)):[];
+        const asArray=values=>values.flatMap(flattenRecords);
+        const importedAbilities=[
+          ...asArray([incoming.abilities]),
+          ...asArray([incoming.actions,incoming.mainActions,incoming.main_actions,incoming.actionAbilities,incoming.action_abilities,incoming.leftHand,incoming.left_hand,incoming.leftHandActions,incoming.left_hand_actions]).map(item=>({...item,category:item.category||'Действие'})),
+          ...asArray([incoming.bonusActions,incoming.bonus_actions,incoming.bonusAbilities,incoming.bonus_abilities,incoming.bonusActionAbilities,incoming.bonus_action_abilities,incoming.rightHand,incoming.right_hand,incoming.rightHandActions,incoming.right_hand_actions]).map(item=>({...item,category:item.category||'Бонусное действие',bonusAction:true}))
+        ];
+        const importedSections={abilities:importedAbilities,spells:incoming.spells,inventory:incoming.inventory};
+        for(const section of ['abilities','spells','inventory'])if(Array.isArray(importedSections[section])){
         target[section] ||= [];
-        for(const item of incoming[section]){
+        for(const item of importedSections[section]){
           if(!item||typeof item.name!=='string'||!item.name.trim())continue;
           const name=item.name.trim();
           const old=target[section].find(r=>(item.id&&r.id===item.id)||r.name.trim().toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'));
         const record={id:old?.id||item.id||makeId(),name};
           for(const key of ['category','tier','color','summary','note','recovery','rollFormula','effectFormula','upcastEffectFormula','extraDamageFormula','rollEffect','saveAbility'])if(typeof item[key]==='string')record[key]=key==='rollEffect'?normalizeRollEffect(item[key]):key.endsWith('Formula')?resolveImportedFormula(item[key]):item[key];
           for(const key of ['passive','equipped','important','halfOnSave'])if(typeof item[key]==='boolean')record[key]=item[key];
-          for(const key of ['activation','activationType','activation_type','actionType','action_type','actionCategory','action_category','actionSide','action_side','hand','side','cost'])if(item[key]!==null&&item[key]!==undefined)record[key]=item[key];
+          for(const key of ['activation','activationType','activation_type','actionType','action_type','actionCategory','action_category','actionSide','action_side','hand','side','cost','type','actionCost','action_cost','actionEconomy','action_economy','trigger'])if(item[key]!==null&&item[key]!==undefined)record[key]=item[key];
           for(const key of ['bonusAction','isBonusAction'])if(typeof item[key]==='boolean')record[key]=item[key];
           if(item.saveDC!==null&&item.saveDC!==undefined&&Number.isFinite(Number(item.saveDC)))record.saveDC=Number(item.saveDC);
           for(const key of ['usesMax','usesLeft','quantity'])if(item[key]!==null&&item[key]!==undefined&&item[key]!==''&&Number.isFinite(Number(item[key])))record[key]=Number(item[key]);

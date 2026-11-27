@@ -150,6 +150,12 @@ input[type="range"] { width:100%; height:16px; padding:0; accent-color:#c9e3a1; 
 input[type="range"] { accent-color:#ee9145; }
 .apply-change { border-color:#e58a40; background:#3c2718; color:#ffe0bb; }
 .apply-change.damage { border-color:#bf5538; background:#3d211a; color:#ffc4a9; }
+.mode-button.selected.damage { border-color:#bd4e32; background:#542318; color:#ffc2a8; }
+.mode-button.selected.heal { border-color:#dfb63e; background:#594316; color:#ffe58c; }
+.apply-change.damage { border-color:#bd4e32; background:#542318; color:#ffc2a8; }
+.apply-change.heal { border-color:#dfb63e; background:#594316; color:#ffe58c; }
+.global-mode.damage { color:#ff9b73; }
+.global-mode.heal { color:#ffe58c; }
 .token-tools { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
 .token-title { flex:1 1 auto; }
 .token-title strong { color:#fffaf4; }
@@ -159,13 +165,13 @@ input[type="range"] { accent-color:#ee9145; }
 .roll-initiative { border:1px solid #66854a; border-radius:10px; background:#26351f; color:#d5f0b2; font-size:16px; }
 .roll-initiative:hover { border-color:#a6ce7a; background:#34492a; }
 .initiative-control input { width:48px; height:34px; padding:3px; border-color:#59432f; background:#17130f; color:#fffaf4; text-align:center; font-size:12px; }
-.quick-actions-trigger { border:1px solid #a34834; border-radius:10px; background:#54251c; color:#ffc0a9; font-size:16px; }
-.quick-actions-trigger:hover { border-color:#ed8061; background:#713022; }
+.quick-actions-trigger { border:1px solid #c46d31; border-radius:10px; background:#633718; color:#ffd0a0; font-size:16px; }
+.quick-actions-trigger:hover { border-color:#f3a45f; background:#82461d; }
 .ac-shield { position:relative; display:grid; place-items:center; border:1px solid #3486b7; border-radius:10px; background:#102d3d; color:#b8e8ff; overflow:hidden; }
 .ac-shield svg { position:absolute; inset:3px; width:calc(100% - 6px); height:calc(100% - 6px); fill:#123d56; stroke:#60b9e8; stroke-width:1.8; }
 .ac-shield b { position:relative; z-index:1; color:#e0f6ff; font:800 12px system-ui,sans-serif; text-shadow:0 1px 3px #00131f; }
 .ac-shield-edit { cursor:text; }
-.ac-shield-edit input { position:relative; z-index:1; width:23px; height:20px; padding:0; border:0; outline:0; background:transparent; color:#e0f6ff; font:800 11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #00131f; }
+.ac-shield-edit input { position:relative; z-index:1; width:23px; height:20px; padding:0; border:0; outline:0; background:transparent; color:#e0f6ff; font:800 11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #00131f; transform:translateX(2px); }
 .ac-shield-edit input::placeholder { color:#d0efff; font-size:8px; }
 .initiative-order { border-color:#a87843; background:#2b1d12; color:#ffc281; }
 .standalone-hp label { color:#eee4d8; }

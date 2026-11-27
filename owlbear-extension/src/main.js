@@ -29,18 +29,21 @@ function render(message = "") {
     return;
   }
   const characters = state?.characters || [];
+  const characterForToken = (token) => characters.find((character) => character.id === bindings[token.id])
+    || characters.find((character) => normalized(character.name) === normalized(token.name));
   const visibleTokens = tokens.filter((token) => !excluded.includes(token.id)).sort((a, b) => {
     const ai = Number.isFinite(Number(initiatives[a.id])) ? Number(initiatives[a.id]) : null;
     const bi = Number.isFinite(Number(initiatives[b.id])) ? Number(initiatives[b.id]) : null;
     if (ai === null && bi !== null) return 1;
     if (bi === null && ai !== null) return -1;
     if (ai !== null && bi !== null && ai !== bi) return bi - ai;
+    const aHasSheet = Boolean(characterForToken(a));
+    const bHasSheet = Boolean(characterForToken(b));
+    if (aHasSheet !== bHasSheet) return aHasSheet ? -1 : 1;
     return normalized(a.name).localeCompare(normalized(b.name), "ru");
   });
   const cards = visibleTokens.map((token, index) => {
-    const charId = bindings[token.id];
-    const character = characters.find((c) => c.id === charId)
-      || characters.find((c) => normalized(c.name) === normalized(token.name));
+    const character = characterForToken(token);
     const hp = character?.stats?.hp || tokenHp[token.id] || { current: 0, max: 0, temp: 0 };
     const current = Math.max(0, Number(hp?.current) || 0);
     const max = Math.max(0, Number(hp?.max) || 0);
@@ -67,7 +70,7 @@ function render(message = "") {
     </article>`;
   }).join("");
   root.innerHTML = `<main class="dashboard"><header class="tracker-head"><span class="book-mark">📖</span><div><div class="eyebrow">КНИГА ПАРТИИ</div><h1>Боевая панель</h1></div><button class="refresh" id="refresh" title="Обновить">↻</button></header>
-    <div class="summary"><span>${visibleTokens.length} токенов в бою · порядок инициативы ↓</span><span class="global-mode">${mode === "damage" ? "⚔ Урон" : "✚ Лечение"}</span></div>
+    <div class="summary"><span>${visibleTokens.length} токенов в бою · порядок инициативы ↓</span><span class="global-mode ${mode}">${mode === "damage" ? "⚔ Урон" : "✚ Лечение"}</span></div>
     <p class="initiative-hint">Впиши результат инициативы в карточку — список перестроится автоматически.</p>
     ${excluded.length ? `<button class="restore-excluded" id="restore-excluded">Вернуть исключённые токены (${excluded.length})</button>` : ""}
     ${message ? `<p class="toast">${esc(message)}</p>` : ""}
@@ -184,7 +187,7 @@ function openQuickActions(tokenId) {
     const side = String(entry.actionSide ?? entry.action_side ?? entry.hand ?? entry.side ?? "").toLocaleLowerCase("ru");
     if (/^(right|bonus|бонус|правая|правый|правую)$/.test(side)) return "bonus";
     if (/^(left|action|действие|левая|левый|левую)$/.test(side)) return "action";
-    const text = [entry.category, entry.activation, entry.actionType, entry.action_type, entry.actionCategory, entry.action_category, entry.actionSide, entry.action_side, entry.hand, entry.side, entry.cost, entry.type, entry.activationType, entry.activation_type]
+    const text = [entry.category, entry.activation, entry.actionType, entry.action_type, entry.actionCategory, entry.action_category, entry.actionSide, entry.action_side, entry.hand, entry.side, entry.cost, entry.type, entry.activationType, entry.activation_type, entry.actionCost, entry.action_cost, entry.actionEconomy, entry.action_economy, entry.trigger, entry.summary, entry.description, entry.note]
       .filter((value) => value !== null && value !== undefined).join(" ").toLocaleLowerCase("ru");
     if (/реакц|reaction|свободн|free.?action/.test(text)) return null;
     if (/бонус|дополнительн|bonus|right.?hand|прав\w*\s*рук|bonus.?action/.test(text)) return "bonus";
@@ -193,8 +196,13 @@ function openQuickActions(tokenId) {
   };
   const entriesFor = (kind) => {
     const ch = currentCharacter();
+    const separateBonusActions = [ch.bonusActions, ch.bonus_actions, ch.bonusAbilities, ch.bonus_abilities, ch.bonusActionAbilities, ch.bonus_action_abilities, ch.rightHand, ch.right_hand, ch.rightHandActions, ch.right_hand_actions]
+      .filter(Array.isArray).flat().map((item) => ({ ...item, bonusAction: true, category: item.category || "Бонусное действие" }));
+    const separateMainActions = [ch.actions, ch.mainActions, ch.main_actions, ch.actionAbilities, ch.action_abilities, ch.leftHand, ch.left_hand, ch.leftHandActions, ch.left_hand_actions]
+      .filter(Array.isArray).flat().map((item) => ({ ...item, category: item.category || "Действие" }));
+    const abilities = [...(ch.abilities || []), ...separateMainActions, ...separateBonusActions];
     return [
-      ...(ch.abilities || []).filter((a) => !a.passive && categoryFor(a, "ability") === kind).map((item) => ({ ...item, entryType: "ability" })),
+      ...abilities.filter((a, index) => !a.passive && categoryFor(a, "ability") === kind && (!a.id || abilities.findIndex((x) => x.id && x.id === a.id) === index)).map((item) => ({ ...item, entryType: "ability" })),
       ...(ch.spells || []).filter((s) => categoryFor(s, "spell") === kind).map((item) => ({ ...item, entryType: "spell" }))
     ];
   };
