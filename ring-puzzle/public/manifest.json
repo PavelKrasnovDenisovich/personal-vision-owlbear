@@ -1,12 +1,12 @@
 {
-  "name": "Круги печати",
+  "name": "Загадка механизма тифлингов",
   "version": "0.1.0",
   "manifest_version": 1,
-  "description": "Интерактивная головоломка с тремя кольцами для Owlbear Rodeo.",
+  "description": "Интерактивная загадка тифлингского механизма для игроков в Owlbear Rodeo.",
   "icon": "/puzzle-icon.svg",
   "author": "Codex",
   "action": {
-    "title": "Круги печати",
+    "title": "Механизм тифлингов",
     "icon": "/puzzle-icon.svg",
     "popover": "/index.html",
     "width": 1080,

@@ -9,19 +9,29 @@ const RING_DEFS = {
   middle: { count: 8, inner: 174, outer: 269, color: "middle" },
   inner: { count: 4, inner: 82, outer: 164, color: "inner" },
 };
+const EXCHANGE_MODES = {
+  "outer-middle": { pairRing: "outer", singleRing: "middle" },
+  "middle-inner": { pairRing: "middle", singleRing: "inner" },
+};
 
 let board = createBoard();
 let sharedRoom = false;
-const selected = { ring: null, index: null };
+let currentRole = "LOADING";
+let currentPlayerId = null;
+let partyPlayers = [];
+let exchangeMode = "outer-middle";
+const selected = { first: null, pair: null };
 const ringElements = Object.fromEntries(
   Object.keys(RING_DEFS).map((name) => [name, document.getElementById(`${name}-ring`)]),
 );
 
 function createBoard() {
-  return Object.fromEntries(Object.entries(RING_DEFS).map(([name, ring]) => [name, {
+  const initial = Object.fromEntries(Object.entries(RING_DEFS).map(([name, ring]) => [name, {
     rotation: 0,
     tiles: Array.from({ length: ring.count }, (_, i) => i + 1),
   }]));
+  initial.allowedPlayerIds = [];
+  return initial;
 }
 
 function normalizeBoard(value) {
@@ -29,13 +39,22 @@ function normalizeBoard(value) {
   for (const [name, ring] of Object.entries(RING_DEFS)) {
     const saved = value?.[name];
     if (!saved) continue;
-    clean[name].rotation = Number.isInteger(saved.rotation) ? ((saved.rotation % ring.count) + ring.count) % ring.count : 0;
+    clean[name].rotation = Number.isInteger(saved.rotation)
+      ? ((saved.rotation % ring.count) + ring.count) % ring.count
+      : 0;
     if (Array.isArray(saved.tiles) && saved.tiles.length === ring.count && saved.tiles.every(Number.isFinite)) {
       clean[name].tiles = saved.tiles.map(Number);
     }
   }
+  if (Array.isArray(value?.allowedPlayerIds)) {
+    clean.allowedPlayerIds = [...new Set(value.allowedPlayerIds.filter((id) => typeof id === "string"))];
+  }
   return clean;
 }
+
+const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[char]));
 
 function polar(radius, angle) {
   const radians = (angle * Math.PI) / 180;
@@ -51,16 +70,17 @@ function sectorPath(start, end, inner, outer) {
   return `M ${a.x} ${a.y} A ${outer} ${outer} 0 ${largeArc} 1 ${b.x} ${b.y} L ${c.x} ${c.y} A ${inner} ${inner} 0 ${largeArc} 0 ${d.x} ${d.y} Z`;
 }
 
+function isSelected(name, index) {
+  return (selected.first?.ring === name && selected.first.index === index)
+    || (selected.pair?.ring === name && selected.pair.index === index);
+}
+
 function renderRing(name) {
   const definition = RING_DEFS[name];
   const current = board[name];
   const element = ringElements[name];
   const step = 360 / definition.count;
-  const degrees = current.rotation * step;
-
-  // Use one CSS transform around the SVG viewBox center. Mixing an SVG transform
-  // attribute with a CSS transform origin made the ring translate off the wheel.
-  element.style.transform = `rotate(${degrees}deg)`;
+  element.setAttribute("transform", `rotate(${current.rotation * step} ${CENTER} ${CENTER})`);
   element.replaceChildren();
 
   for (let index = 0; index < definition.count; index += 1) {
@@ -81,7 +101,7 @@ function renderRing(name) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", sectorPath(start + 1, end - 1, definition.inner, definition.outer));
     path.classList.add("sector", definition.color);
-    if (selected.ring === name && selected.index === index) path.classList.add("selected");
+    if (isSelected(name, index)) path.classList.add("selected");
     group.append(path);
 
     const diamond = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -108,7 +128,7 @@ function renderRing(name) {
 }
 
 function ringLabel(name) {
-  return { outer: "Внешнее кольцо", middle: "Среднее кольцо", inner: "Внутреннее кольцо" }[name];
+  return { outer: "внешний", middle: "средний", inner: "внутренний" }[name];
 }
 
 function areNeighbors(a, b, count) {
@@ -116,40 +136,99 @@ function areNeighbors(a, b, count) {
   return distance === 1 || distance === count - 1;
 }
 
+function cellCenterAngle(name, index) {
+  const definition = RING_DEFS[name];
+  const step = 360 / definition.count;
+  return -90 + (index + 0.5) * step + board[name].rotation * step;
+}
+
+function angleDistance(a, b) {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function pairAlignsWithSingle(pairRing, first, second, singleRing, singleIndex) {
+  const firstAngle = cellCenterAngle(pairRing, first) * Math.PI / 180;
+  const secondAngle = cellCenterAngle(pairRing, second) * Math.PI / 180;
+  const pairCenter = Math.atan2(Math.sin(firstAngle) + Math.sin(secondAngle), Math.cos(firstAngle) + Math.cos(secondAngle)) * 180 / Math.PI;
+  return angleDistance(pairCenter, cellCenterAngle(singleRing, singleIndex)) < 0.01;
+}
+
+function clearSelection() {
+  selected.first = null;
+  selected.pair = null;
+}
+
 async function chooseCell(name, index) {
   const instruction = document.getElementById("instruction");
-  if (selected.ring === null) {
-    selected.ring = name;
-    selected.index = index;
-    instruction.textContent = "Теперь выберите соседнюю ячейку этого кольца.";
+  const rule = EXCHANGE_MODES[exchangeMode];
+
+  if (!selected.first) {
+    if (name !== rule.pairRing) {
+      instruction.textContent = `Сначала выберите ячейку на обруче «${ringLabel(rule.pairRing)}».`;
+      return;
+    }
+    selected.first = { ring: name, index };
+    selected.pair = null;
+    instruction.textContent = "Теперь выберите соседнюю ячейку этого же обруча.";
     renderAll();
     return;
   }
 
-  if (selected.ring === name && areNeighbors(selected.index, index, RING_DEFS[name].count)) {
-    const first = selected.index;
-    selected.ring = null;
-    selected.index = null;
-    await changeBoard((next) => {
-      [next[name].tiles[first], next[name].tiles[index]] = [next[name].tiles[index], next[name].tiles[first]];
-    });
-    instruction.textContent = "Ячейки поменялись местами. Продолжайте собирать узор.";
+  if (!selected.pair) {
+    if (name === rule.pairRing && selected.first.index === index) {
+      clearSelection();
+      instruction.textContent = `Выберите две соседние ячейки на обруче «${ringLabel(rule.pairRing)}».`;
+      renderAll();
+      return;
+    }
+    if (name === rule.pairRing && areNeighbors(selected.first.index, index, RING_DEFS[name].count)) {
+      selected.pair = { ring: name, index };
+      instruction.textContent = `Пара выбрана. Выберите ячейку обруча «${ringLabel(rule.singleRing)}», совмещённую с ней. Если такой нет, поверните обруч.`;
+    } else if (name === rule.pairRing) {
+      selected.first = { ring: name, index };
+      instruction.textContent = "Эти ячейки не соседние. Выберите первую ячейку пары ещё раз.";
+    } else {
+      instruction.textContent = `Сначала выберите две соседние ячейки на обруче «${ringLabel(rule.pairRing)}».`;
+    }
+    renderAll();
     return;
   }
 
-  if (selected.ring === name && selected.index === index) {
-    selected.ring = null;
-    selected.index = null;
-    instruction.textContent = "Выберите ячейку, затем соседнюю в том же кольце, чтобы поменять их местами.";
-  } else {
-    selected.ring = name;
-    selected.index = index;
-    instruction.textContent = "Выберите соседнюю ячейку в этом кольце.";
+  if (name !== rule.singleRing) {
+    if (name === rule.pairRing) {
+      selected.first = { ring: name, index };
+      selected.pair = null;
+      instruction.textContent = "Пара сброшена. Выберите соседнюю ячейку этого же обруча.";
+      renderAll();
+      return;
+    }
+    instruction.textContent = `Завершите перестановку, выбрав ячейку на обруче «${ringLabel(rule.singleRing)}».`;
+    return;
   }
-  renderAll();
+
+  if (!pairAlignsWithSingle(rule.pairRing, selected.first.index, selected.pair.index, rule.singleRing, index)) {
+    instruction.textContent = "Эта ячейка не совмещена с выбранной парой. Поверните один из обручей и выберите ячейки, которые лежат друг напротив друга.";
+    return;
+  }
+
+  const first = selected.first.index;
+  const second = selected.pair.index;
+  clearSelection();
+  await changeBoard((next) => {
+    const pair = next[rule.pairRing].tiles;
+    const single = next[rule.singleRing].tiles;
+    const firstValue = pair[first];
+    const secondValue = pair[second];
+    const singleValue = single[index];
+    pair[first] = singleValue;
+    pair[second] = firstValue;
+    single[index] = secondValue;
+  });
+  instruction.textContent = "Три совмещённые ячейки обменялись значениями по кругу.";
 }
 
 async function changeBoard(change) {
+  if (sharedRoom && currentRole === "PLAYER" && !board.allowedPlayerIds.includes(currentPlayerId)) return;
   if (sharedRoom && OBR.isReady) {
     const metadata = await OBR.room.getMetadata();
     const latest = normalizeBoard(metadata[STATE_KEY] || board);
@@ -163,57 +242,135 @@ async function changeBoard(change) {
   renderAll();
 }
 
+function renderAccessPanel() {
+  const panel = document.getElementById("access-panel");
+  const list = document.getElementById("players-list");
+  if (!panel || !list) return;
+  panel.hidden = currentRole !== "GM";
+  if (currentRole !== "GM") return;
+
+  const players = partyPlayers.filter((player) => player.role === "PLAYER");
+  if (!players.length) {
+    list.innerHTML = "<p class=\"no-players\">Игроки появятся здесь, когда подключатся к комнате.</p>";
+    return;
+  }
+  list.innerHTML = players.map((player) => {
+    const granted = board.allowedPlayerIds.includes(player.id);
+    return `<label class="player-access">
+      <input type="checkbox" data-player-access="${escapeHTML(player.id)}" ${granted ? "checked" : ""}>
+      <span class="player-access-name">${escapeHTML(player.name || "Игрок")}</span>
+      <span class="player-access-state">${granted ? "Допущен" : "Закрыто"}</span>
+    </label>`;
+  }).join("");
+}
+
+function renderAccessGate() {
+  const locked = document.getElementById("locked-screen");
+  const game = document.getElementById("game-layout");
+  const allowed = !OBR.isAvailable || currentRole === "GM"
+    || (currentRole === "PLAYER" && board.allowedPlayerIds.includes(currentPlayerId));
+  locked.hidden = allowed;
+  game.hidden = !allowed;
+}
+
 function renderAll() {
   Object.keys(RING_DEFS).forEach(renderRing);
+  renderAccessPanel();
+  renderAccessGate();
 }
+
+function updateInstructionForMode() {
+  clearSelection();
+  const rule = EXCHANGE_MODES[exchangeMode];
+  document.getElementById("instruction").textContent = `Выберите две соседние ячейки обруча «${ringLabel(rule.pairRing)}», затем ячейку соседнего обруча, совмещённую с этой парой.`;
+  document.querySelectorAll("[data-exchange-mode]").forEach((button) => {
+    const active = button.dataset.exchangeMode === exchangeMode;
+    button.classList.toggle("selected", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  renderAll();
+}
+
+document.querySelectorAll("[data-exchange-mode]").forEach((button) => {
+  button.addEventListener("click", () => {
+    exchangeMode = button.dataset.exchangeMode;
+    updateInstructionForMode();
+  });
+});
+
+document.getElementById("players-list").addEventListener("change", async (event) => {
+  const input = event.target.closest("[data-player-access]");
+  if (!input || currentRole !== "GM") return;
+  const playerId = input.dataset.playerAccess;
+  await changeBoard((next) => {
+    const allowed = new Set(next.allowedPlayerIds);
+    if (input.checked) allowed.add(playerId);
+    else allowed.delete(playerId);
+    next.allowedPlayerIds = [...allowed];
+  });
+  document.getElementById("access-status").textContent = input.checked
+    ? "Доступ к механизму открыт."
+    : "Доступ к механизму закрыт.";
+});
 
 document.querySelectorAll(".ring-control").forEach((control) => {
   control.querySelectorAll("[data-turn]").forEach((button) => {
     button.addEventListener("click", async () => {
       const name = control.dataset.ring;
-      selected.ring = null;
-      selected.index = null;
+      clearSelection();
       await changeBoard((next) => {
         const ring = next[name];
         ring.rotation = (ring.rotation + Number(button.dataset.turn) + RING_DEFS[name].count) % RING_DEFS[name].count;
       });
-      document.getElementById("instruction").textContent = `${ringLabel(name)} повёрнуто. Можно повернуть ещё или поменять соседние ячейки.`;
+      const rule = EXCHANGE_MODES[exchangeMode];
+      document.getElementById("instruction").textContent = `${ringLabel(name)} обруч повёрнут. Выберите совмещённую пару ячеек на обруче «${ringLabel(rule.pairRing)}».`;
     });
   });
 });
 
 document.getElementById("reset").addEventListener("click", async () => {
-  selected.ring = null;
-  selected.index = null;
+  clearSelection();
   await changeBoard((next) => {
     for (const name of Object.keys(RING_DEFS)) {
       next[name].rotation = 0;
       next[name].tiles = Array.from({ length: RING_DEFS[name].count }, (_, i) => i + 1);
     }
   });
-  document.getElementById("instruction").textContent = "Выберите ячейку, затем соседнюю в том же кольце, чтобы поменять их местами.";
+  updateInstructionForMode();
 });
 
 function loadLocalBoard() {
+  currentRole = "STANDALONE";
   try {
     const saved = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
     if (saved) board = normalizeBoard(saved);
   } catch { /* start with the default board */ }
-  renderAll();
+  updateInstructionForMode();
 }
 
 function connectToRoom() {
   OBR.onReady(async () => {
     sharedRoom = true;
+    currentRole = await OBR.player.getRole();
+    currentPlayerId = await OBR.player.getId();
     const metadata = await OBR.room.getMetadata();
     board = normalizeBoard(metadata[STATE_KEY] || board);
     if (!metadata[STATE_KEY]) await OBR.room.setMetadata({ [STATE_KEY]: board });
+
+    if (currentRole === "GM") {
+      partyPlayers = await OBR.party.getPlayers();
+      OBR.party.onChange((players) => {
+        partyPlayers = players;
+        renderAccessPanel();
+      });
+    }
+
     renderAll();
+    updateInstructionForMode();
     OBR.room.onMetadataChange((nextMetadata) => {
       if (nextMetadata[STATE_KEY]) {
         board = normalizeBoard(nextMetadata[STATE_KEY]);
-        selected.ring = null;
-        selected.index = null;
+        clearSelection();
         renderAll();
       }
     });
