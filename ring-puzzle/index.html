@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#11100f" />
+    <meta name="description" content="Интерактивная загадка с тремя вращающимися кольцами." />
+    <title>Круги печати — интерактивная загадка</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="masthead">
+        <div class="eyebrow"><span class="eyebrow-line"></span>ЗАГАДКА ДРЕВНЕГО МЕХАНИЗМА<span class="eyebrow-line"></span></div>
+        <h1>Круги <em>печати</em></h1>
+        <p class="intro">Три кольца. Двадцать восемь ячеек. Найдите правильное расположение символов.</p>
+      </header>
+
+      <section class="game-layout" aria-label="Интерактивная загадка">
+        <div class="device-frame">
+          <div class="device-topline"><span>МЕХАНИЗМ АКТИВЕН</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="wheel-wrap">
+            <svg id="wheel" class="wheel" viewBox="0 0 800 800" role="group" aria-label="Три кольца с ячейками. Нажмите на две соседние ячейки, чтобы поменять их местами.">
+              <defs>
+                <filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                <radialGradient id="hub" cx="45%" cy="35%"><stop offset="0" stop-color="#49392f"/><stop offset="1" stop-color="#181614"/></radialGradient>
+              </defs>
+              <circle class="wheel-shadow" cx="400" cy="400" r="392" />
+              <g id="outer-ring" class="ring" aria-label="Внешнее кольцо"></g>
+              <g id="middle-ring" class="ring" aria-label="Среднее кольцо"></g>
+              <g id="inner-ring" class="ring" aria-label="Внутреннее кольцо"></g>
+              <circle class="hub-edge" cx="400" cy="400" r="74" />
+              <circle class="hub" cx="400" cy="400" r="65" />
+              <path class="hub-mark" d="M400 355 414 385 400 400 386 385Z M400 445 414 415 400 400 386 415Z M355 400 385 386 400 400 385 414Z M445 400 415 386 400 400 415 414Z" />
+              <circle class="hub-center" cx="400" cy="400" r="8" />
+            </svg>
+          </div>
+          <div class="device-footline"><span>✦</span> КАЖДОЕ ДВИЖЕНИЕ МЕНЯЕТ УЗОР <span>✦</span></div>
+        </div>
+
+        <aside class="controls-panel">
+          <div class="panel-kicker">УПРАВЛЕНИЕ</div>
+          <h2>Настройте<br />три кольца</h2>
+          <p class="instruction" id="instruction" aria-live="polite">Выберите ячейку, затем соседнюю в том же кольце, чтобы поменять их местами.</p>
+
+          <div class="ring-controls">
+            <section class="ring-control" data-ring="outer">
+              <div class="ring-name"><span class="ring-dot outer-dot"></span><div><strong>Внешнее кольцо</strong><small>16 ячеек</small></div></div>
+              <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внешнее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внешнее кольцо по часовой стрелке">↷</button></div>
+            </section>
+            <section class="ring-control" data-ring="middle">
+              <div class="ring-name"><span class="ring-dot middle-dot"></span><div><strong>Среднее кольцо</strong><small>8 ячеек</small></div></div>
+              <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть среднее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть среднее кольцо по часовой стрелке">↷</button></div>
+            </section>
+            <section class="ring-control" data-ring="inner">
+              <div class="ring-name"><span class="ring-dot inner-dot"></span><div><strong>Внутреннее кольцо</strong><small>4 ячейки</small></div></div>
+              <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внутреннее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внутреннее кольцо по часовой стрелке">↷</button></div>
+            </section>
+          </div>
+
+          <div class="legend"><span class="legend-icon">⟷</span><span><strong>Обмен ячеек</strong><br />Нажмите на две соседние</span></div>
+          <button class="reset-button" id="reset" type="button"><span aria-hidden="true">⟲</span> Сбросить расположение</button>
+          <p class="shared-note">Управление доступно каждому участнику. Подсказок и проверки ответа нет.</p>
+        </aside>
+      </section>
+      <footer class="footer"><span>Круги печати</span><span>Четыре · Восемь · Шестнадцать</span></footer>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

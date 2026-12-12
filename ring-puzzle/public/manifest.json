@@ -1,0 +1,15 @@
+{
+  "name": "Круги печати",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "description": "Интерактивная головоломка с тремя кольцами для Owlbear Rodeo.",
+  "icon": "/puzzle-icon.svg",
+  "author": "Codex",
+  "action": {
+    "title": "Круги печати",
+    "icon": "/puzzle-icon.svg",
+    "popover": "/index.html",
+    "width": 1080,
+    "height": 860
+  }
+}
