@@ -39,6 +39,36 @@ const SYMBOLS = {
   27: { name: "Неизвестный знак", kind: "гоблинский", meaning: "" },
   28: { name: "Неизвестный знак", kind: "гоблинский", meaning: "" },
 };
+const SYMBOL_GLYPHS = {
+  1: "M16 4 25 15 18 13 16 28 14 13 7 15Z",
+  2: "M16 4 18 12 26 8 21 16 28 21 19 21 18 29 14 21 5 24 11 17 5 11 14 13Z",
+  3: "M7 5H25L20 14V23L16 28 12 23V14Z M12 11H20",
+  4: "M16 3 19 12 28 8 22 17 28 24 18 21 14 29 13 19 4 18 12 13Z",
+  5: "M8 8 16 16 24 8M8 24 16 16 24 24 M6 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M22 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M6 24a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M22 24a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  6: "M16 4 26 8V16C26 22 21 26 16 29 11 26 6 22 6 16V8Z M11 16H21",
+  7: "M4 10Q10 3 16 10T28 10 M4 17Q10 10 16 17T28 17 M4 24Q10 17 16 24T28 24",
+  8: "M7 7V25 M13 10V22 M19 7V25 M25 10V22 M4 28H28",
+  9: "M6 16 16 5 26 16 16 27Z M10 16H22",
+  10: "M5 8H27 M5 16H27 M5 24H27 M9 5V27 M23 5V27",
+  11: "M16 4V10 M16 22V28 M4 16H10 M22 16H28 M11 11 21 21 M21 11 11 21 M16 13V19 M13 16H19",
+  12: "M7 8 9 10 M22 6 24 9 M17 13 19 15 M5 21 8 20 M13 25 15 22 M24 22 27 24",
+  13: "M5 9C10 4 21 4 26 9 M5 16C10 11 21 11 26 16 M5 23C10 18 21 18 26 23 M22 6 27 9 23 13",
+  14: "M16 4A12 12 0 1 1 15.9 4 M7 16H25 M10 11 22 21",
+  15: "M8 7 16 4 24 7 27 16 24 25 16 28 8 25 5 16Z M8 7 16 12 24 7 M16 12V28 M5 16 16 12 27 16",
+  16: "M4 22C9 20 9 12 16 8 20 5 24 5 28 4 26 10 23 15 19 18 14 22 9 21 4 22Z M9 19 22 8",
+  17: "M17 4C19 10 27 12 24 21 22 28 11 29 7 23 3 17 10 13 12 8 13 13 17 12 17 4Z M13 23C17 24 20 20 18 16",
+  18: "M6 6H26V11H6Z M9 14H23V19H9Z M12 22H20V27H12Z",
+  19: "M5 8H14L18 16 14 24H5 M18 16H27 M22 11 27 16 22 21",
+  20: "M7 8C7 3 15 3 16 9 17 15 25 15 25 9 25 4 17 4 16 10 15 16 7 16 7 22 7 28 15 28 16 22 17 16 25 16 25 22",
+  21: "M7 7H25V25H7Z M12 12H20V20H12Z M16 4V7 M16 25V28 M4 16H7 M25 16H28",
+  22: "M17 4 12 13 18 15 11 28 M5 8 9 10 M22 6 25 9 M5 22 8 20 M23 22 27 24",
+  23: "M5 16H14 M10 12 14 16 10 20 M18 8 25 16 18 24 14 16Z M20 16H24",
+  24: "M6 8C12 8 12 14 18 14 M6 16C12 16 12 22 18 22 M20 8 26 5 M20 16H28 M20 24 26 27",
+  25: "M20 6C11 4 5 10 7 17 9 23 18 24 21 19 24 14 18 10 14 13 11 15 13 19 16 18 M21 7 24 11 19 12",
+  26: "M6 6H26V26H6Z M10 16H22 M18 11 23 16 18 21 M10 10V22",
+  27: "M8 6 24 26 M24 6 8 26 M16 4V28 M4 16H28",
+  28: "M7 7H25V25H7Z M11 11 21 21 M21 11 11 21 M16 4V7 M16 25V28",
+};
 const FORMULAS = [
   { title: "Извлечение энергии", goblin: 25, tifling: [19, 17], elven: [1, 3, 5, 7] },
   { title: "Высвобождение энергии", goblin: 26, tifling: [23, 21], elven: [4, 9, 5, 15] },
@@ -177,10 +207,14 @@ function renderRing(name) {
     diamond.setAttribute("d", `M ${label.x} ${label.y - diamondSize} L ${label.x + diamondSize} ${label.y} L ${label.x} ${label.y + diamondSize} L ${label.x - diamondSize} ${label.y} Z`);
     group.append(diamond);
 
+    const runeSize = name === "inner" ? 14 : 12;
+    const runeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    runeGroup.classList.add("rune-mark");
+    runeGroup.setAttribute("transform", `translate(${label.x - runeSize} ${label.y - runeSize}) scale(${runeSize / 16})`);
     const rune = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    rune.classList.add("rune-mark");
-    rune.setAttribute("d", runePath(current.tiles[index], label.x, label.y, name === "inner" ? 11 : 8));
-    group.append(rune);
+    rune.setAttribute("d", SYMBOL_GLYPHS[current.tiles[index]]);
+    runeGroup.append(rune);
+    group.append(runeGroup);
 
     const activeSymbol = SYMBOLS[current.tiles[index]];
     const identityHidden = activeSymbol && activeSymbol.kind !== "эльфийский" && !board.revealedNames.includes(current.tiles[index]);
@@ -195,19 +229,6 @@ function renderRing(name) {
     });
     element.append(group);
   }
-}
-
-function runePath(id, x, y, size) {
-  const arms = 2 + (id % 4);
-  const points = [`M ${x} ${y - size} L ${x} ${y + size}`];
-  for (let arm = 0; arm < arms; arm += 1) {
-    const offset = -size + ((arm + 1) * size * 2) / (arms + 1);
-    const direction = ((id + arm) % 2) ? 1 : -1;
-    points.push(`M ${x} ${y + offset} L ${x + direction * size * 0.8} ${y + offset - size * 0.45}`);
-  }
-  if (id % 2) points.push(`M ${x - size * 0.45} ${y - size * 0.7} L ${x} ${y - size * 1.25} L ${x + size * 0.45} ${y - size * 0.7}`);
-  else points.push(`M ${x - size * 0.45} ${y + size * 0.75} L ${x} ${y + size * 1.25} L ${x + size * 0.45} ${y + size * 0.75}`);
-  return points.join(" ");
 }
 
 function ringLabel(name) {
@@ -273,7 +294,7 @@ function renderKnowledgeBook() {
       const controls = currentRole === "GM" ? `
         ${hidden ? `<button class="knowledge-action" data-reveal="identity" data-symbol="${id}">Раскрыть</button>` : ""}
         ${symbol.conflict ? `<button class="knowledge-action secondary" data-reveal="conflict" data-symbol="${id}">${conflict ? "Скрыть запрет" : "Нельзя сочетать"}</button>` : ""}` : "";
-      return `<article class="knowledge-entry"><svg class="knowledge-glyph ${colorForKind(kind)}" viewBox="0 0 32 32" aria-hidden="true"><path d="${runePath(id, 16, 16, 10)}"/></svg>
+      return `<article class="knowledge-entry"><svg class="knowledge-glyph ${colorForKind(kind)}" viewBox="0 0 32 32" aria-hidden="true"><path d="${SYMBOL_GLYPHS[id]}"/></svg>
         <div class="knowledge-copy"><h4>${escapeHTML(title)}</h4><p>${meaning === "&nbsp;" ? meaning : escapeHTML(meaning)}</p>
           ${conflict ? `<div class="knowledge-conflict">${kind === "эльфийский" ? "Противодействует:" : "Нельзя сочетать с:"} ${escapeHTML(symbol.conflict)}</div>` : ""}${controls}
         </div></article>`;
