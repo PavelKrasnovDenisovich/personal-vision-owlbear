@@ -26,7 +26,7 @@
 
       <section id="game-layout" class="game-layout" aria-label="Загадка для игроков" hidden>
         <div class="device-frame">
-          <div class="device-topline"><span>УСТРОЙСТВО АКТИВНО</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="device-topline"><span>ГЛАВНЫЙ СЕКТОР ОТМЕЧЕН СВЕЧЕНИЕМ</span><span class="status-light" aria-hidden="true"></span></div>
           <div class="wheel-wrap">
             <svg id="wheel" class="wheel" viewBox="0 0 800 800" role="group" aria-label="Символы устройства. Переставляйте две соседние ячейки одного обруча вместе с ячейкой соседнего обруча.">
               <defs>
@@ -34,9 +34,9 @@
                 <radialGradient id="hub" cx="45%" cy="35%"><stop offset="0" stop-color="#55236c"/><stop offset="1" stop-color="#100a16"/></radialGradient>
               </defs>
               <circle class="wheel-shadow" cx="400" cy="400" r="392" />
-              <g id="outer-ring" class="ring" aria-label="Внешнее кольцо"></g>
-              <g id="middle-ring" class="ring" aria-label="Среднее кольцо"></g>
-              <g id="inner-ring" class="ring" aria-label="Внутреннее кольцо"></g>
+              <g id="outer-ring" class="ring" aria-label="Внешний эльфийский обруч"></g>
+              <g id="middle-ring" class="ring" aria-label="Средний тифлинский обруч"></g>
+              <g id="inner-ring" class="ring" aria-label="Центральный гоблинский обруч"></g>
               <circle class="hub-edge" cx="400" cy="400" r="74" />
               <circle class="hub" cx="400" cy="400" r="65" />
               <path class="hub-mark" d="M400 355 414 385 400 400 386 385Z M400 445 414 415 400 400 386 415Z M355 400 385 386 400 400 385 414Z M445 400 415 386 400 400 415 414Z" />
@@ -65,15 +65,15 @@
 
           <div class="ring-controls">
             <section class="ring-control" data-ring="outer">
-              <div class="ring-name"><span class="ring-dot outer-dot"></span><div><strong>Внешний обруч</strong></div></div>
+              <div class="ring-name"><span class="ring-dot outer-dot"></span><div><strong>Эльфийский · внешний</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внешнее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внешнее кольцо по часовой стрелке">↷</button></div>
             </section>
             <section class="ring-control" data-ring="middle">
-              <div class="ring-name"><span class="ring-dot middle-dot"></span><div><strong>Средний обруч</strong></div></div>
+              <div class="ring-name"><span class="ring-dot middle-dot"></span><div><strong>Тифлинский · средний</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть среднее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть среднее кольцо по часовой стрелке">↷</button></div>
             </section>
             <section class="ring-control" data-ring="inner">
-              <div class="ring-name"><span class="ring-dot inner-dot"></span><div><strong>Внутренний обруч</strong></div></div>
+              <div class="ring-name"><span class="ring-dot inner-dot"></span><div><strong>Гоблинский · центральный</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внутреннее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внутреннее кольцо по часовой стрелке">↷</button></div>
             </section>
           </div>
@@ -83,6 +83,15 @@
           <p class="shared-note">Изменения видны всем допущенным игрокам.</p>
         </aside>
       </section>
+      <section id="formula-status" class="formula-status" hidden aria-live="polite">
+        <div class="formula-success-mark" aria-hidden="true">✦</div>
+        <div><h2>Формула изучена</h2><p id="formula-message"></p></div>
+      </section>
+      <details class="knowledge-book" id="knowledge-book">
+        <summary><span class="book-emblem" aria-hidden="true">⌑</span><span><strong>Книга знаний</strong><small>Символы и заметки исследователей</small></span></summary>
+        <div class="book-intro">Здесь собраны найденные знаки механизма. Поля взаимодействий пока оставлены пустыми.</div>
+        <div id="knowledge-groups" class="knowledge-groups"></div>
+      </details>
       <footer class="footer"><span>Загадка механизма тифлингов</span><span>Печать · Жизнь · Энергия</span></footer>
     </main>
     <script type="module" src="/src/main.js"></script>

@@ -9,6 +9,40 @@ const RING_DEFS = {
   middle: { count: 8, start: 17, inner: 174, outer: 269, color: "middle" },
   inner: { count: 4, start: 25, inner: 82, outer: 164, color: "inner" },
 };
+const SYMBOLS = {
+  1: { name: "Притяжение", kind: "эльфийский", meaning: "Притягивает энергию к механизму." },
+  2: { name: "Отталкивание", kind: "эльфийский", meaning: "Отталкивает энергию от механизма." },
+  3: { name: "Втягивание", kind: "эльфийский", meaning: "Направляет энергию внутрь." },
+  4: { name: "Излучение", kind: "эльфийский", meaning: "Направляет энергию наружу." },
+  5: { name: "Проводимость", kind: "эльфийский", meaning: "Обеспечивает передачу энергии." },
+  6: { name: "Изоляция", kind: "эльфийский", meaning: "Препятствует передаче энергии." },
+  7: { name: "Резонанс", kind: "эльфийский", meaning: "Согласует частоту энергии с механизмом." },
+  8: { name: "Глушение", kind: "эльфийский", meaning: "Подавляет колебания энергии." },
+  9: { name: "Сжатие", kind: "эльфийский", meaning: "Концентрирует энергию." },
+  10: { name: "Сопротивление", kind: "эльфийский", meaning: "Противостоит движению энергии." },
+  11: { name: "Точность", kind: "эльфийский", meaning: "Задаёт точное направление воздействия." },
+  12: { name: "Рассеивание", kind: "эльфийский", meaning: "Размывает и распределяет энергию." },
+  13: { name: "Поток", kind: "эльфийский", meaning: "Поддерживает непрерывное движение энергии." },
+  14: { name: "Застой", kind: "эльфийский", meaning: "Останавливает движение энергии." },
+  15: { name: "Плотность", kind: "эльфийский", meaning: "Сохраняет концентрацию энергии." },
+  16: { name: "Разрежение", kind: "эльфийский", meaning: "Уменьшает концентрацию энергии." },
+  17: { name: "Усиление", kind: "тифлинский", meaning: "Увеличивает мощность энергии." },
+  18: { name: "Подавление", kind: "тифлинский", meaning: "Уменьшает интенсивность энергии." },
+  19: { name: "Разделение", kind: "тифлинский", meaning: "Отделяет энергию от источника." },
+  20: { name: "Связывание", kind: "тифлинский", meaning: "Соединяет разные потоки энергии." },
+  21: { name: "Стабилизация", kind: "тифлинский", meaning: "Удерживает энергию в устойчивом состоянии." },
+  22: { name: "Разрушение", kind: "тифлинский", meaning: "Нарушает структуру энергии." },
+  23: { name: "Преобразование", kind: "тифлинский", meaning: "Меняет свойства энергии." },
+  24: { name: "Рассеивание потока", kind: "тифлинский", meaning: "Размывает и распределяет поток энергии." },
+  25: { name: "Поглощение", kind: "гоблинский", meaning: "Забирает энергию и направляет её внутрь." },
+  26: { name: "Высвобождение", kind: "гоблинский", meaning: "Выпускает накопленную энергию наружу." },
+  27: { name: "Неизвестный знак", kind: "гоблинский", meaning: "" },
+  28: { name: "Неизвестный знак", kind: "гоблинский", meaning: "" },
+};
+const FORMULAS = [
+  { title: "Извлечение энергии", goblin: 25, tifling: [19, 17], elven: [1, 3, 5, 7] },
+  { title: "Высвобождение энергии", goblin: 26, tifling: [23, 21], elven: [4, 9, 5, 15] },
+];
 const EXCHANGE_MODES = {
   "outer-middle": { pairRing: "outer", singleRing: "middle" },
   "middle-inner": { pairRing: "middle", singleRing: "inner" },
@@ -117,6 +151,7 @@ function renderRing(name) {
     path.setAttribute("d", sectorPath(start + 1, end - 1, definition.inner, definition.outer));
     path.classList.add("sector", definition.color);
     if (isSelected(name, index)) path.classList.add("selected");
+    if (quadrantForCell(name, index) === 0) path.classList.add("main-sector");
     group.append(path);
 
     const diamond = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -124,13 +159,12 @@ function renderRing(name) {
     diamond.setAttribute("d", `M ${label.x} ${label.y - diamondSize} L ${label.x + diamondSize} ${label.y} L ${label.x} ${label.y + diamondSize} L ${label.x - diamondSize} ${label.y} Z`);
     group.append(diamond);
 
-    const number = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    number.classList.add("tile-number");
-    number.setAttribute("x", label.x);
-    number.setAttribute("y", label.y + diamondSize + (name === "inner" ? 13 : 11));
-    number.setAttribute("transform", `rotate(${-degrees} ${label.x} ${label.y})`);
-    number.textContent = String(current.tiles[index]).padStart(2, "0");
-    group.append(number);
+    const rune = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    rune.classList.add("rune-mark");
+    rune.setAttribute("d", runePath(current.tiles[index], label.x, label.y, name === "inner" ? 11 : 8));
+    group.append(rune);
+
+    group.setAttribute("aria-label", `${ringLabel(name)}, ${SYMBOLS[current.tiles[index]]?.name || "знак"}`);
 
     group.addEventListener("click", () => chooseCell(name, index));
     group.addEventListener("keydown", (event) => {
@@ -143,8 +177,21 @@ function renderRing(name) {
   }
 }
 
+function runePath(id, x, y, size) {
+  const arms = 2 + (id % 4);
+  const points = [`M ${x} ${y - size} L ${x} ${y + size}`];
+  for (let arm = 0; arm < arms; arm += 1) {
+    const offset = -size + ((arm + 1) * size * 2) / (arms + 1);
+    const direction = ((id + arm) % 2) ? 1 : -1;
+    points.push(`M ${x} ${y + offset} L ${x + direction * size * 0.8} ${y + offset - size * 0.45}`);
+  }
+  if (id % 2) points.push(`M ${x - size * 0.45} ${y - size * 0.7} L ${x} ${y - size * 1.25} L ${x + size * 0.45} ${y - size * 0.7}`);
+  else points.push(`M ${x - size * 0.45} ${y + size * 0.75} L ${x} ${y + size * 1.25} L ${x + size * 0.45} ${y + size * 0.75}`);
+  return points.join(" ");
+}
+
 function ringLabel(name) {
-  return { outer: "внешний", middle: "средний", inner: "внутренний" }[name];
+  return { outer: "эльфийский (внешний)", middle: "тифлинский (средний)", inner: "гоблинский (центральный)" }[name];
 }
 
 function areNeighbors(a, b, count) {
@@ -156,6 +203,59 @@ function cellCenterAngle(name, index) {
   const definition = RING_DEFS[name];
   const step = 360 / definition.count;
   return -90 + (index + 0.5) * step + board[name].rotation * step;
+}
+
+function normalizedAngle(degrees) {
+  return ((degrees + 90) % 360 + 360) % 360;
+}
+
+function quadrantForCell(name, index) {
+  return Math.floor(normalizedAngle(cellCenterAngle(name, index)) / 90);
+}
+
+function symbolsInQuadrant(name, quadrant) {
+  return board[name].tiles
+    .map((symbol, index) => ({ symbol, index, angle: normalizedAngle(cellCenterAngle(name, index)) }))
+    .filter((cell) => Math.floor(cell.angle / 90) === quadrant)
+    .sort((a, b) => a.angle - b.angle)
+    .map((cell) => cell.symbol);
+}
+
+function sameSequence(actual, expected) {
+  return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
+}
+
+function evaluateFormulas() {
+  const found = FORMULAS.find((formula) => [0, 1, 2, 3].some((quadrant) =>
+    sameSequence(symbolsInQuadrant("inner", quadrant), [formula.goblin])
+    && sameSequence(symbolsInQuadrant("middle", quadrant), formula.tifling)
+    && sameSequence(symbolsInQuadrant("outer", quadrant), formula.elven)));
+  const status = document.getElementById("formula-status");
+  const allowed = !OBR.isAvailable || currentRole === "GM"
+    || (currentRole === "PLAYER" && board.allowedPlayerIds.includes(currentPlayerId));
+  status.hidden = !found || !allowed;
+  if (found) document.getElementById("formula-message").textContent = `Вы восстановили формулу «${found.title}» и поняли назначение механизма.`;
+}
+
+function renderKnowledgeBook() {
+  const groups = document.getElementById("knowledge-groups");
+  const kinds = ["гоблинский", "тифлинский", "эльфийский"];
+  groups.innerHTML = kinds.map((kind) => {
+    const entries = Object.entries(SYMBOLS).filter(([, symbol]) => symbol.kind === kind);
+    const heading = { goblin: "Гоблинские знаки", tiefling: "Тифлинские знаки", elven: "Эльфийские знаки" };
+    const headingKey = { "гоблинский": "goblin", "тифлинский": "tiefling", "эльфийский": "elven" }[kind];
+    const relationLabel = kind === "тифлинский" ? "Нельзя сочетать с" : kind === "эльфийский" ? "Противодействует" : "";
+    return `<section class="knowledge-group"><h3>${heading[headingKey]}</h3><div class="knowledge-list">${entries.map(([id, symbol]) => `
+      <article class="knowledge-entry"><span class="knowledge-glyph ${kind}" aria-hidden="true">${runeText(Number(id))}</span>
+        <div><h4>${symbol.name}</h4><p>${symbol.meaning || "&nbsp;"}</p>
+          <dl>${relationLabel ? `<dt>${relationLabel}</dt><dd>&nbsp;</dd>` : "<dt>&nbsp;</dt><dd>&nbsp;</dd>"}</dl>
+        </div></article>`).join("")}</div></section>`;
+  }).join("");
+}
+
+function runeText(id) {
+  const marks = ["✦", "◇", "⌁", "⊙", "⌘", "⟡", "⋈", "⟐", "⌖", "⤢", "⟟", "⟁", "∿", "⋇", "⟊", "⥁"];
+  return marks[(id - 1) % marks.length];
 }
 
 function angleDistance(a, b) {
@@ -293,6 +393,7 @@ function renderAll() {
   Object.keys(RING_DEFS).forEach(renderRing);
   renderAccessPanel();
   renderAccessGate();
+  evaluateFormulas();
 }
 
 function updateInstructionForMode() {
@@ -395,6 +496,7 @@ function connectToRoom() {
 
 if (OBR.isAvailable) connectToRoom();
 else loadLocalBoard();
+renderKnowledgeBook();
 
 async function checkForDeploymentUpdate() {
   try {
