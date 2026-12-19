@@ -332,26 +332,33 @@ document.getElementById("knowledge-groups").addEventListener("click", async (eve
   renderKnowledgeBook();
 });
 
-document.getElementById("check-formula").addEventListener("click", () => {
+document.getElementById("check-formula").addEventListener("click", async () => {
   const result = evaluateFormulas();
   const central = symbolsInQuadrant("inner", 0)[0];
-  const penalty = central === 25 ? "Потеряно 2 HP." : central === 26 ? "Получено 15 урона." : "";
+  let message;
+  if (result?.goblin === 25) {
+    message = "Формула поглощения изучена. Игрок восстанавливает 2 HP.";
+  } else if (result?.goblin === 26) {
+    message = "Формула высвобождения изучена. Игрок восстанавливает 15 HP.";
+  } else if (central === 25) {
+    message = "Формула поглощения собрана неверно. Игрок теряет 2 HP.";
+  } else if (central === 26) {
+    message = "Формула высвобождения собрана неверно. Игрок получает 15 урона.";
+  } else {
+    message = "Механизм отторгает неверную формулу.";
+  }
   const overlay = document.getElementById("result-overlay");
   overlay.classList.toggle("success", Boolean(result));
   overlay.classList.toggle("failure", !result);
   document.getElementById("result-title").textContent = result ? "Формула изучена" : "Формула неверна";
-  document.getElementById("result-message").textContent = result
-    ? `Вы восстановили формулу «${result.title}» и поняли назначение механизма.`
-    : `Механизм отторгает ошибочную формулу. ${penalty}`.trim();
-  const debug = document.getElementById("gm-formula-debug");
-  debug.hidden = Boolean(result) || currentRole !== "GM";
-  if (!debug.hidden) {
-    debug.textContent = [0, 1, 2, 3].map((quadrant) => {
-      const label = ["Главный", "Второй", "Третий", "Четвёртый"][quadrant];
-      const names = ["inner", "middle", "outer"].map((ring) => `${ringLabel(ring)}: ${symbolsInQuadrant(ring, quadrant).map((id) => SYMBOLS[id]?.name || id).join(", ") || "—"}`);
-      return `${label}: ${names.join(" | ")}`;
-    }).join("\n");
-  }
+  document.getElementById("result-message").textContent = message;
+  await changeBoard((next) => {
+    for (const name of Object.keys(RING_DEFS)) {
+      next[name].rotation = 0;
+      next[name].tiles = initialTiles(name);
+      next[name].colors = initialColors(name);
+    }
+  });
   overlay.hidden = false;
 });
 
