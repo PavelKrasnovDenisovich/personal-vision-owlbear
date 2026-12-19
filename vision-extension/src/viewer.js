@@ -46,6 +46,7 @@ async function refreshScene() {
     sceneState.ambient ||= "bright";
     sceneState.assignments ||= {};
     sceneState.lights ||= {};
+    sceneState.walls ||= {};
     sceneItems = items;
     gridDpi = Number(dpi) > 0 ? Number(dpi) : 70;
   } catch (error) {
@@ -77,14 +78,31 @@ function lightFromName(name) {
   return profiles[String(name || "").trim().toLocaleLowerCase("ru-RU")] || null;
 }
 
-function maskShader(circles, blind) {
+function maskShader(circles, blind, walls = []) {
   const declarations = circles.map((_, index) => `uniform vec3 center${index}; uniform float strength${index}; uniform float tint${index};`).join("\n");
-  const samples = circles.map((_, index) => `
+  const wallDeclarations = walls.map((_, index) => `uniform vec3 wallA${index}; uniform vec3 wallB${index};`).join("\n");
+  const samples = circles.map((_, index) => {
+    const wallChecks = walls.map((_, wallIndex) => `
+    vec2 ray${index}_${wallIndex} = coord - center${index}.xy;
+    vec2 segment${index}_${wallIndex} = wallB${wallIndex}.xy - wallA${wallIndex}.xy;
+    vec2 offset${index}_${wallIndex} = wallA${wallIndex}.xy - center${index}.xy;
+    float denominator${index}_${wallIndex} = ray${index}_${wallIndex}.x * segment${index}_${wallIndex}.y - ray${index}_${wallIndex}.y * segment${index}_${wallIndex}.x;
+    if (abs(denominator${index}_${wallIndex}) > 0.001) {
+      float rayT${index}_${wallIndex} = (offset${index}_${wallIndex}.x * segment${index}_${wallIndex}.y - offset${index}_${wallIndex}.y * segment${index}_${wallIndex}.x) / denominator${index}_${wallIndex};
+      float wallT${index}_${wallIndex} = (offset${index}_${wallIndex}.x * ray${index}_${wallIndex}.y - offset${index}_${wallIndex}.y * ray${index}_${wallIndex}.x) / denominator${index}_${wallIndex};
+      if (rayT${index}_${wallIndex} > 0.001 && rayT${index}_${wallIndex} < 0.999 && wallT${index}_${wallIndex} >= 0.0 && wallT${index}_${wallIndex} <= 1.0) blocked${index} = true;
+    }`).join("");
+    return `
     float d${index} = distance(coord, center${index}.xy);
     float edge${index} = max(3.0, center${index}.z * 0.035);
     float fade${index} = 1.0 - smoothstep(center${index}.z - edge${index}, center${index}.z, d${index});
-    visibility = max(visibility, fade${index} * strength${index});
-    tintAmount = max(tintAmount, fade${index} * tint${index});`).join("\n");
+    bool blocked${index} = false;
+    ${wallChecks}
+    if (!blocked${index}) {
+      visibility = max(visibility, fade${index} * strength${index});
+      tintAmount = max(tintAmount, fade${index} * tint${index});
+    }`;
+  }).join("\n");
   const result = blind
     ? "return half4(0.0, 0.0, 0.0, 1.0);"
     : `float visibility = 0.0;
@@ -97,6 +115,7 @@ function maskShader(circles, blind) {
   return `uniform shader scene;
 uniform mat3 view;
 ${declarations}
+${wallDeclarations}
 half4 main(float2 coord) {
   // Sample the scene through Owlbear's viewport transform, but compare the
   // already-screen-space OBR circle centers against this output pixel directly.
@@ -106,7 +125,7 @@ half4 main(float2 coord) {
 }`;
 }
 
-async function syncMapMask(enabled, circles, blind) {
+async function syncMapMask(enabled, circles, blind, walls = []) {
   let localItems = [];
   if (!maskLocalStateReady) {
     localItems = await OBR.scene.local.getItems();
@@ -120,13 +139,17 @@ async function syncMapMask(enabled, circles, blind) {
     return;
   }
 
-  const signature = JSON.stringify({ blind, circles: circles.map(({ x, y, radius, strength, tint }) => [x, y, radius, strength, Boolean(tint)]) });
+  const signature = JSON.stringify({ blind, circles: circles.map(({ x, y, radius, strength, tint }) => [x, y, radius, strength, Boolean(tint)]), walls });
   if (signature === maskSignature && maskEffectId) return;
   const uniforms = circles.flatMap((circle, index) => [
     { name: `center${index}`, value: { x: circle.x, y: circle.y, z: circle.radius } },
     { name: `strength${index}`, value: circle.strength },
     { name: `tint${index}`, value: circle.tint ? 1 : 0 },
   ]);
+  uniforms.push(...walls.flatMap((wall, index) => [
+    { name: `wallA${index}`, value: { x: wall.start.x, y: wall.start.y, z: 0 } },
+    { name: `wallB${index}`, value: { x: wall.end.x, y: wall.end.y, z: 0 } },
+  ]));
   const next = buildEffect()
     .effectType("VIEWPORT")
     .layer("POST_PROCESS")
@@ -134,7 +157,7 @@ async function syncMapMask(enabled, circles, blind) {
     .locked(true)
     .disableHit(true)
     .metadata({ [MASK_EFFECT_KEY]: true })
-    .sksl(maskShader(circles, blind))
+    .sksl(maskShader(circles, blind, walls))
     .uniforms(uniforms)
     .build();
 
@@ -197,13 +220,18 @@ async function draw() {
         const scale = Number(await OBR.viewport.getScale()) || 1;
         const radiusFor = (cells) => Math.max(0, Number(cells) || 0) * gridDpi * scale;
         const tokenCenter = await getCenter(assignment.tokenId);
-        if (tokenCenter && ambient === "dark") {
+        if (tokenCenter) {
           const point = await screenPoint(tokenCenter);
           if (point) {
-            const darkvisionCells = Number(assignment.darkvisionCells) || 0;
-            circles.push(darkvisionCells > 0
-              ? { ...point, radius: radiusFor(darkvisionCells * 1.3), strength: 0.72, tint: true, vision: true }
-              : { ...point, radius: radiusFor(0.45), strength: 1, self: true });
+            if (ambient === "dark") {
+              const darkvisionCells = Number(assignment.darkvisionCells) || 0;
+              circles.push(darkvisionCells > 0
+                ? { ...point, radius: radiusFor(darkvisionCells * 1.3), strength: 0.72, tint: true, vision: true }
+                : { ...point, radius: radiusFor(0.45), strength: 1, self: true });
+            } else {
+              const brightCells = Number(assignment.brightCells ?? 12);
+              if (brightCells > 0) circles.push({ ...point, radius: radiusFor(brightCells), strength: 1, vision: true });
+            }
           }
         }
         const lightEntries = new Map(Object.entries(sceneState.lights || {}));
@@ -240,8 +268,16 @@ async function draw() {
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
-      const masked = Boolean(assignment) && (blind || ambient === "dark");
-      await syncMapMask(masked, circles, blind);
+      const wallLines = [];
+      if (assignment && !blind) {
+        for (const wall of Object.values(sceneState.walls || {})) {
+          if (wall.kind === "door" && wall.open) continue;
+          const [start, end] = await Promise.all([screenPoint(wall.start), screenPoint(wall.end)]);
+          if (start && end) wallLines.push({ start, end });
+        }
+      }
+      const masked = Boolean(assignment);
+      await syncMapMask(masked, circles, blind, wallLines);
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, pixelWidth, pixelHeight);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -306,6 +342,7 @@ OBR.onReady(async () => {
     sceneState.ambient ||= "bright";
     sceneState.assignments ||= {};
     sceneState.lights ||= {};
+    sceneState.walls ||= {};
     draw();
   });
   OBR.scene.items.onChange(async () => { await refreshScene(); await draw(); });

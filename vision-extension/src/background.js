@@ -12,6 +12,8 @@ const LIGHT_DATA_KEY = `${EXTENSION_ID}/light-data`;
 const MASK_EFFECT_KEY = `${EXTENSION_ID}/local-mask-effect`;
 const LIGHT_GHOST_KEY = `${EXTENSION_ID}/light-ghost`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
+const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
+const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const extensionUrl = (path) => {
   const url = new URL(path, location.href);
   url.searchParams.set("v", extensionVersion);
@@ -35,6 +37,7 @@ OBR.onReady(async () => {
   let modalOpen = false;
 
   if (role === "GM") {
+    let wallStart = null;
     const localItems = await OBR.scene.local.getItems().catch(() => []);
     const ghostIds = localItems.filter((item) => item.metadata?.[LIGHT_GHOST_KEY]).map((item) => item.id);
     if (ghostIds.length) await OBR.scene.local.deleteItems(ghostIds).catch(() => {});
@@ -57,6 +60,46 @@ OBR.onReady(async () => {
         }
         OBR.popover.open({ id: `${EXTENSION_ID}/manager`, url: extensionUrl("./").href, width: 520, height: 760 });
         return true;
+      },
+    });
+    await OBR.tool.createMode({
+      id: WALL_MODE_ID,
+      icons: [{
+        icon: extensionUrl("./eye-icon-v3.svg").href,
+        label: "Личный обзор · провести стену / дверь",
+        filter: { roles: ["GM"] },
+      }],
+      cursors: [{ cursor: "crosshair", filter: { roles: ["GM"] } }],
+      onToolClick: async (context, event) => {
+        const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
+        if (!wallStart) {
+          wallStart = event.pointerPosition;
+          OBR.notification.show(`Начало ${kind === "door" ? "дверного проёма" : "стены"} отмечено. Щёлкните конечную точку.`);
+          return false;
+        }
+        const end = event.pointerPosition;
+        if (Math.hypot(end.x - wallStart.x, end.y - wallStart.y) < 3) {
+          OBR.notification.show("Точки слишком близко — начните отрезок заново.");
+          wallStart = null;
+          return false;
+        }
+        const metadata = await OBR.scene.getMetadata();
+        const state = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
+        state.assignments ||= {};
+        state.lights ||= {};
+        state.walls ||= {};
+        const id = crypto.randomUUID();
+        state.walls[id] = {
+          name: kind === "door" ? "Дверь" : "Стена",
+          kind,
+          open: false,
+          start: { x: wallStart.x, y: wallStart.y },
+          end: { x: end.x, y: end.y },
+        };
+        wallStart = null;
+        await OBR.scene.setMetadata({ [STATE_KEY]: state });
+        OBR.notification.show(kind === "door" ? "Закрытая дверь добавлена. Управляйте ей из панели расширения." : "Стена добавлена.");
+        return false;
       },
     });
     OBR.scene.items.onChange(async (sceneItems) => {
