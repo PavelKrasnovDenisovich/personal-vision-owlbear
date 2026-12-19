@@ -1,26 +1,21 @@
 import OBR, { buildImage } from "@owlbear-rodeo/sdk";
+import { syncNativeVision } from "./native-vision.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
 const TOOL_ID = `${EXTENSION_ID}/gm-tool`;
-const MODAL_ID = `${EXTENSION_ID}/vision-mask`;
 const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
 const PLACE_MODE_ID = `${EXTENSION_ID}/place-light`;
 const PLACE_PRESET_KEY = `${EXTENSION_ID}/place-preset`;
 const LIGHT_MARKER_KEY = `${EXTENSION_ID}/light-marker`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
-const visionUrl = new URL("./viewer.html", location.href).href;
-
-function selectVision(state, playerId) {
-  return Object.values(state?.assignments || {}).find((entry) => entry.playerId === playerId) || null;
-}
-
+const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
+const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 OBR.onReady(async () => {
   const role = await OBR.player.getRole();
   const playerId = await OBR.player.getId();
-  let modalOpen = false;
-
   if (role === "GM") {
+    let wallStart = null;
     await OBR.tool.create({
       id: TOOL_ID,
       icons: [{
@@ -31,6 +26,8 @@ OBR.onReady(async () => {
       async onClick(context) {
         const metadata = await OBR.tool.getMetadata(TOOL_ID);
         if (metadata?.[PREVIEW_ACTIVE_KEY] || context.metadata?.[PREVIEW_ACTIVE_KEY]) {
+          const sceneItems = await OBR.scene.items.getItems();
+          await syncNativeVision({ assignments: {}, lights: {}, walls: {} }, playerId, sceneItems);
           await OBR.tool.setMetadata(TOOL_ID, { [PREVIEW_ACTIVE_KEY]: false });
           await OBR.popover.open({ id: `${EXTENSION_ID}/manager`, url: new URL("./", location.href).href, width: 520, height: 760 });
           await OBR.modal.close(PREVIEW_MODAL_ID).catch(() => {});
@@ -87,30 +84,63 @@ OBR.onReady(async () => {
         return false;
       },
     });
+    await OBR.tool.createMode({
+      id: WALL_MODE_ID,
+      icons: [{
+        icon: new URL("./eye-icon-v2.svg", location.href).toString(),
+        label: "Личный обзор · провести стену / дверь",
+        filter: { roles: ["GM"] },
+      }],
+      cursors: [{ cursor: "crosshair", filter: { roles: ["GM"] } }],
+      onToolClick: async (context, event) => {
+        const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
+        if (!wallStart) {
+          wallStart = event.pointerPosition;
+          OBR.notification.show(`Начало ${kind === "door" ? "дверного проёма" : "стены"} отмечено. Щёлкните конечную точку.`);
+          return false;
+        }
+        const end = event.pointerPosition;
+        if (Math.hypot(end.x - wallStart.x, end.y - wallStart.y) < 3) {
+          OBR.notification.show("Точки слишком близко — начните стену заново.");
+          wallStart = null;
+          return false;
+        }
+        const metadata = await OBR.scene.getMetadata();
+        const state = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
+        state.assignments ||= {};
+        state.lights ||= {};
+        state.walls ||= {};
+        const id = crypto.randomUUID();
+        state.walls[id] = {
+          name: kind === "door" ? "Дверь" : "Стена",
+          kind,
+          open: false,
+          start: { x: wallStart.x, y: wallStart.y },
+          end: { x: end.x, y: end.y },
+        };
+        wallStart = null;
+        await OBR.scene.setMetadata({ [STATE_KEY]: state });
+        OBR.notification.show(kind === "door" ? "Закрытая дверь добавлена. Откройте её из панели расширения." : "Стена добавлена.");
+        return false;
+      },
+    });
     return;
   }
 
-  const syncMask = async (metadata) => {
-    const assignment = selectVision(metadata?.[STATE_KEY], playerId);
-    if (assignment && !modalOpen) {
-      await OBR.modal.open({ id: MODAL_ID, url: visionUrl, fullScreen: true, hideBackdrop: true, hidePaper: true, disablePointerEvents: true });
-      modalOpen = true;
-    } else if (!assignment && modalOpen) {
-      await OBR.modal.close(MODAL_ID).catch(() => {});
-      modalOpen = false;
-    }
+  const readState = async (incoming) => {
+    if (!(await OBR.scene.isReady())) return;
+    const metadata = incoming || await OBR.scene.getMetadata();
+    const state = metadata?.[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
+    state.assignments ||= {};
+    state.lights ||= {};
+    state.walls ||= {};
+    const [sceneItems, gridDpi] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.grid.getDpi()]);
+    state.gridDpi = Number(gridDpi) || 70;
+    await syncNativeVision(state, playerId, sceneItems);
   };
 
-  const readState = async () => {
-    if (!(await OBR.scene.isReady())) {
-      if (modalOpen) { await OBR.modal.close(MODAL_ID).catch(() => {}); modalOpen = false; }
-      return;
-    }
-    const metadata = await OBR.scene.getMetadata();
-    await syncMask(metadata);
-  };
-
-  OBR.scene.onReadyChange(readState);
-  OBR.scene.onMetadataChange(syncMask);
+  OBR.scene.onReadyChange((ready) => { if (ready) readState(); });
+  OBR.scene.onMetadataChange(readState);
+  OBR.scene.items.onChange(() => readState());
   await readState();
 });

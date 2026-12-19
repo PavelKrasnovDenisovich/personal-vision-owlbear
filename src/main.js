@@ -8,16 +8,17 @@ const PLACE_PRESET_KEY = `${EXTENSION_ID}/place-preset`;
 const LIGHT_MARKER_KEY = `${EXTENSION_ID}/light-marker`;
 const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
+const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
+const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const root = document.querySelector("#app");
 let roomState = { assignments: {}, lights: {} };
 let players = [];
 let items = [];
 
 const LIGHT_PRESETS = {
-  candle: { name: "Свеча · малый свет", brightCells: 1, dimCells: 2, tint: false },
-  torch: { name: "Факел · 20 + 20 футов", brightCells: 4, dimCells: 8, tint: false },
-  lantern: { name: "Фонарь · 30 + 30 футов", brightCells: 6, dimCells: 12, tint: false },
-  darkvision: { name: "Тёмное зрение · серый тон", brightCells: 0, dimCells: 12, tint: true },
+  candle: { name: "Свеча · 10 футов", brightCells: 0, dimCells: 2, tint: false },
+  torch: { name: "Факел · 40 футов", brightCells: 0, dimCells: 8, tint: false },
+  lantern: { name: "Фонарь · 60 футов", brightCells: 0, dimCells: 12, tint: false },
 };
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -32,10 +33,11 @@ async function refresh() {
     OBR.party.getPlayers(),
     OBR.scene.items.getItems(),
   ]);
-  roomState = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {} };
+  roomState = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
   roomState.ambient ||= "bright";
   roomState.assignments ||= {};
   roomState.lights ||= {};
+  roomState.walls ||= {};
   players = party.filter((player) => player.role === "PLAYER");
   items = sceneItems;
   render();
@@ -60,12 +62,16 @@ function render() {
   }).join("");
   const lights = Object.entries(roomState.lights).map(([itemId, entry]) => {
     const item = objects.find((candidate) => candidate.id === itemId);
-    return `<article class="saved-row"><div class="row-title"><strong>💡 ${esc(item?.name || entry.name || "Удалённый источник")}</strong><span>${entry.marker ? "Невидимая метка" : "Источник света"}</span></div><div class="row-meta">${entry.presetName ? `${esc(entry.presetName)} · ` : ""}Яркая область: ${Number(entry.brightCells) || 0} кл. · внешний тусклый радиус: ${Number(entry.dimCells) || 0} кл.${entry.tint ? " · серый тон" : ""}</div><div class="row-buttons"><button data-edit-light="${esc(itemId)}">Изменить</button><button class="danger" data-remove-light="${esc(itemId)}">Убрать</button></div></article>`;
+    return `<article class="saved-row"><div class="row-title"><strong>💡 ${esc(item?.name || entry.name || "Удалённый источник")}</strong><span>${entry.marker ? "Невидимая метка" : "Источник света"}</span></div><div class="row-meta">${entry.presetName ? `${esc(entry.presetName)} · ` : ""}Зона обзора: ${Math.max(Number(entry.dimCells) || 0, Number(entry.brightCells) || 0)} кл.</div><div class="row-buttons"><button data-edit-light="${esc(itemId)}">Изменить</button><button class="danger" data-remove-light="${esc(itemId)}">Убрать</button></div></article>`;
   }).join("");
+  const walls = Object.entries(roomState.walls).map(([wallId, wall]) =>
+    `<article class="saved-row"><div class="row-title"><strong>${wall.kind === "door" ? "🚪" : "🧱"} ${esc(wall.name || (wall.kind === "door" ? "Дверь" : "Стена"))}</strong><span>${wall.kind === "door" ? (wall.open ? "Открыта" : "Закрыта") : "Блокирует обзор"}</span></div><div class="row-buttons">${wall.kind === "door" ? `<button data-toggle-door="${esc(wallId)}">${wall.open ? "Закрыть" : "Открыть"}</button>` : ""}<button class="danger" data-remove-wall="${esc(wallId)}">Убрать</button></div></article>`
+  ).join("");
 
   root.innerHTML = `<main class="panel">
-    <header><div class="eyebrow">OWLBEAR RODEO · ОТДЕЛЬНОЕ РАСШИРЕНИЕ</div><h1>Личный обзор</h1><p>Каждый игрок видит маску, рассчитанную для его токена.</p></header>
-    <section class="notice"><strong>Как работает эта версия</strong><span>Маска действует отдельно для каждого игрока. Текущий токен и радиусы можно проверить на экране мастера без игрока и без сохранения.</span><span>Круги не учитывают стены и линию видимости.</span></section>
+    <header><div class="eyebrow">OWLBEAR RODEO · ОТДЕЛЬНОЕ РАСШИРЕНИЕ</div><h1>Личный обзор</h1><p>У каждого игрока своя зона обзора, привязанная к токену.</p></header>
+    <section class="notice"><strong>Пробная версия на динамическом тумане Owlbear</strong><span>Мастер связывает игрока с токеном. Участники с включённым расширением получают собственные локальные источники обзора; встроенный туман Owlbear обрезает их по стенам.</span><span>Перед проверкой включите на сцене Fog of War / Dynamic Fog. В этой версии нет правил яркого/тусклого света Foundry и серой картинки тёмного зрения.</span></section>
+    <section class="section ambient-section"><div><strong>Туман на сцене</strong><p>Динамический обзор Owlbear работает поверх залитого тумана. Это настройка сцены, видимая всем участникам.</p></div><button id="enable-fog">Включить туман для обзора</button></section>
     <section class="section ambient-section"><label>Освещение сцены<select id="ambient-select"><option value="bright" ${roomState.ambient === "bright" ? "selected" : ""}>Сцена освещена · обычное зрение</option><option value="dark" ${roomState.ambient === "dark" ? "selected" : ""}>Темнота · без тёмного зрения видны только источники света</option></select></label><button id="save-ambient">Сохранить освещение сцены</button></section>
     <section class="section"><div class="section-head"><div><h2>Токен и игрок</h2><p>Один игрок и один токен могут быть связаны только один раз.</p></div></div>
       <label>Игрок<select id="player-select"><option value="">Выбери игрока</option>${playerOptions}</select></label>
@@ -74,15 +80,20 @@ function render() {
       <div class="two-fields"><label>Яркий радиус, клетки<input id="bright-range" type="number" min="0" max="200" value="8"></label><label>Тёмное зрение, клетки<input id="dark-range" type="number" min="0" max="200" value="0"></label></div>
       <button class="primary" id="save-assignment">Привязать / сохранить</button>
       <button id="preview-current">Посмотреть текущий обзор на себе</button>
-      <p class="hint">Выберите токен и радиусы выше. Игрок и сохранение не нужны. В просмотре карта двигается; Escape или повторное нажатие значка расширения вернёт панель.</p>
+      <p class="hint">Выберите токен и радиусы выше. Игрок и сохранение не нужны. Предпросмотр применит текущие настройки только на экране мастера.</p>
       <div class="saved-list">${assignments || `<div class="empty">Привязок пока нет.</div>`}</div>
     </section>
+    <section class="section"><div class="section-head"><div><h2>Стены и двери</h2><p>Проводите каждый прямой участок двумя щелчками по концам стены.</p></div></div>
+      <div class="two-fields"><button id="draw-wall">Нарисовать стену</button><button id="draw-door">Поставить дверь</button></div>
+      <p class="hint">После первого щелчка поставьте второй конец. Закрытая дверь блокирует обзор, открытая убирает этот участок преграды. Стены и двери невидимые; их линии хранятся в настройках сцены.</p>
+      <div class="saved-list">${walls || `<div class="empty">Стены пока не заданы.</div>`}</div>
+    </section>
     <section class="section"><div class="section-head"><div><h2>Источники света</h2><p>Выбери токен или предмет, который несёт свет.</p></div></div>
-      <label>Профиль для новой метки<select id="light-preset"><option value="candle">Свеча · яркая 1, внешний радиус 2 кл.</option><option value="torch">Факел · яркий 4, внешний радиус 8 кл.</option><option value="lantern">Фонарь · яркий 6, внешний радиус 12 кл.</option><option value="darkvision">Тёмное зрение · серый тон 12 кл.</option></select></label>
+      <label>Профиль для новой метки<select id="light-preset"><option value="candle">Свеча · 2 кл. (10 футов)</option><option value="torch">Факел · 8 кл. (40 футов)</option><option value="lantern">Фонарь · 12 кл. (60 футов)</option></select></label>
       <button id="place-light-marker">Поставить выбранный источник…</button>
-      <p class="hint">Новая невидимая метка: выберите профиль → нажмите кнопку → панель закроется → щёлкните в точку на карте. Чтобы увидеть разницу, задайте сцене «Темнота», персонажу 0 тёмного зрения и включите предпросмотр. Для существующей картинки выберите её ниже и нажмите «Назначить профиль».</p>
+      <p class="hint">Новая почти невидимая метка: выберите профиль → нажмите кнопку → щёлкните в точку на карте. В темноте источник сам открывает туман и отсекается стенами; при обычном освещении он действует только в зоне обзора токена. Owlbear пока не разделяет яркую и тусклую зоны.</p>
       <label>Уже есть картинка свечи/фонаря? Выберите её<select id="light-select"><option value="">Выбери объект</option>${objectOptions}</select></label>
-      <div class="two-fields"><label>Яркая область, клеток радиус<input id="light-bright" type="number" min="0" max="200" value="4"></label><label>Внешний тусклый радиус, клетки<input id="light-dim" type="number" min="0" max="200" value="8"></label></div>
+      <label>Радиус открытия тумана, клеток<input id="light-dim" type="number" min="0" max="200" value="8"></label>
       <button class="primary" id="save-light">Назначить профиль выбранному объекту</button>
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
@@ -109,18 +120,21 @@ function render() {
     await persist();
   };
   root.querySelector("#save-ambient").onclick = async () => { roomState.ambient = root.querySelector("#ambient-select").value; await persist(); };
+  root.querySelector("#enable-fog").onclick = async () => {
+    await OBR.scene.fog.setFilled(true);
+    OBR.notification.show("Туман сцены включён. Включите встроенный инструмент Dynamic Fog, чтобы закрыть ранее исследованные области.");
+  };
   root.querySelector("#save-light").onclick = async () => {
     const itemId = root.querySelector("#light-select").value;
     if (!itemId) return OBR.notification.show("Выбери объект карты.");
     const item = objects.find((candidate) => candidate.id === itemId);
     const presetId = root.querySelector("#light-preset").value;
     const preset = LIGHT_PRESETS[presetId];
-    roomState.lights[itemId] = { name: nameOf(item), brightCells: clamp(root.querySelector("#light-bright").value), dimCells: clamp(root.querySelector("#light-dim").value), tint: Boolean(preset?.tint), presetName: preset?.name || "" };
+    roomState.lights[itemId] = { name: nameOf(item), brightCells: 0, dimCells: clamp(root.querySelector("#light-dim").value), tint: false, presetName: preset?.name || "" };
     await persist();
   };
   root.querySelector("#light-preset").onchange = (event) => {
     const preset = LIGHT_PRESETS[event.target.value];
-    root.querySelector("#light-bright").value = preset.brightCells;
     root.querySelector("#light-dim").value = preset.dimCells;
     root.querySelector("#place-light-marker").textContent = `Поставить: ${preset.name}`;
   };
@@ -133,6 +147,15 @@ function render() {
     await OBR.popover.close(`${EXTENSION_ID}/manager`);
     OBR.notification.show(`Выбран профиль «${LIGHT_PRESETS[presetId].name}». Щёлкните по карте, чтобы поставить источник.`);
   };
+  const startWallDrawing = async (kind) => {
+    await OBR.tool.setMetadata(`${EXTENSION_ID}/gm-tool`, { [WALL_KIND_KEY]: kind });
+    await OBR.tool.activateTool(`${EXTENSION_ID}/gm-tool`);
+    await OBR.tool.activateMode(`${EXTENSION_ID}/gm-tool`, WALL_MODE_ID);
+    await OBR.popover.close(`${EXTENSION_ID}/manager`);
+    OBR.notification.show(`Щёлкните по двум концам ${kind === "door" ? "проёма двери" : "стены"}.`);
+  };
+  root.querySelector("#draw-wall").onclick = () => startWallDrawing("wall");
+  root.querySelector("#draw-door").onclick = () => startWallDrawing("door");
   root.querySelector("#preview-current").onclick = async () => {
     const tokenId = root.querySelector("#token-select").value;
     if (!tokenId) return OBR.notification.show("Для предпросмотра выберите токен персонажа на карте.");
@@ -163,6 +186,16 @@ function render() {
     delete roomState.lights[itemId];
     await persist();
   });
+  root.querySelectorAll("[data-toggle-door]").forEach((button) => button.onclick = async () => {
+    const door = roomState.walls[button.dataset.toggleDoor];
+    if (!door) return;
+    door.open = !door.open;
+    await persist();
+  });
+  root.querySelectorAll("[data-remove-wall]").forEach((button) => button.onclick = async () => {
+    delete roomState.walls[button.dataset.removeWall];
+    await persist();
+  });
   root.querySelectorAll("[data-edit-assignment]").forEach((button) => button.onclick = () => {
     const entry = roomState.assignments[button.dataset.editAssignment];
     root.querySelector("#token-select").value = button.dataset.editAssignment;
@@ -175,9 +208,7 @@ function render() {
   root.querySelectorAll("[data-edit-light]").forEach((button) => button.onclick = () => {
     const entry = roomState.lights[button.dataset.editLight];
     root.querySelector("#light-select").value = button.dataset.editLight;
-    root.querySelector("#light-bright").value = entry.brightCells;
-    root.querySelector("#light-dim").value = entry.dimCells;
-    if (entry.tint) root.querySelector("#light-preset").value = "darkvision";
+    root.querySelector("#light-dim").value = Math.max(Number(entry.brightCells) || 0, Number(entry.dimCells) || 0);
   });
 }
 
@@ -191,5 +222,5 @@ OBR.onReady(async () => {
   await refresh();
   OBR.scene.items.onChange(refresh);
   OBR.party.onChange(refresh);
-  OBR.scene.onMetadataChange((metadata) => { roomState = metadata[STATE_KEY] || { assignments: {}, lights: {} }; roomState.assignments ||= {}; roomState.lights ||= {}; render(); });
+  OBR.scene.onMetadataChange((metadata) => { roomState = metadata[STATE_KEY] || { assignments: {}, lights: {}, walls: {} }; roomState.assignments ||= {}; roomState.lights ||= {}; roomState.walls ||= {}; render(); });
 });

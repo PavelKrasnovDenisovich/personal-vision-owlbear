@@ -1,8 +1,8 @@
 {
   "name": "Личный обзор",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "manifest_version": 1,
-  "description": "Персональная маска зрения для каждого игрока по токену персонажа.",
+  "description": "Персональное зрение по токену, динамический туман, стены, двери и световые метки.",
   "icon": "/eye-icon-v2.svg",
   "author": "Codex",
   "background_url": "/background.html"
