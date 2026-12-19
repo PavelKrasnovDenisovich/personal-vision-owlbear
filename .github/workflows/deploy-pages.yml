@@ -33,6 +33,7 @@ jobs:
           cache-dependency-path: |
             owlbear-extension/package-lock.json
             vision-extension/package-lock.json
+            ring-puzzle/package-lock.json
 
       - name: Install Party Book dependencies
         run: npm ci
@@ -54,25 +55,38 @@ jobs:
         env:
           PAGES_BASE_PATH: /${{ github.event.repository.name }}/vision/
 
+      - name: Install Seal Rings dependencies
+        run: npm ci
+        working-directory: ring-puzzle
+
+      - name: Build Seal Rings extension
+        run: npm run build
+        working-directory: ring-puzzle
+        env:
+          PAGES_BASE_PATH: /${{ github.event.repository.name }}/puzzle/
+
       - name: Assemble Pages site
         run: |
-          mkdir -p site/vision
+          mkdir -p site/vision site/puzzle
           cp -R owlbear-extension/dist/. site/
           cp -R vision-extension/dist/. site/vision/
+          cp -R ring-puzzle/dist/. site/puzzle/
           touch site/.nojekyll
 
       - name: Verify assembled extension versions
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync, existsSync } from "node:fs";
-          for (const [path, expected] of [["site/manifest.json", "1.2.10"], ["site/vision/manifest.json", "0.3.7"]]) {
+          for (const [path, expected] of [["site/manifest.json", "1.2.10"], ["site/vision/manifest.json", "0.3.7"], ["site/puzzle/manifest.json", "0.2.0"]]) {
             const manifest = JSON.parse(readFileSync(path, "utf8"));
             console.log(`${manifest.name}: v${manifest.version} (${path})`);
             if (manifest.version !== expected) throw new Error(`Unexpected version in ${path}: ${manifest.version}`);
           }
-          for (const path of ["site/vision/background.html", "site/vision/viewer.html", "site/vision/light-marker.svg"]) {
+          for (const path of ["site/vision/background.html", "site/vision/viewer.html", "site/vision/light-marker.svg", "site/puzzle/index.html", "site/puzzle/puzzle-icon.svg", "site/puzzle/build-info.json"]) {
             if (!existsSync(path)) throw new Error(`Missing deployment file: ${path}`);
           }
+          const buildInfo = JSON.parse(readFileSync("site/puzzle/build-info.json", "utf8"));
+          if (buildInfo.id !== process.env.GITHUB_SHA) throw new Error(`Unexpected puzzle build ID: ${buildInfo.id}`);
           NODE
 
       - name: Configure GitHub Pages
