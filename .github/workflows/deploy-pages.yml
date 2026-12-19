@@ -82,9 +82,11 @@ jobs:
             console.log(`${manifest.name}: v${manifest.version} (${path})`);
             if (manifest.version !== expected) throw new Error(`Unexpected version in ${path}: ${manifest.version}`);
           }
-          for (const path of ["site/vision/background.html", "site/vision/viewer.html", "site/vision/light-marker.svg", "site/puzzle/index.html", "site/puzzle/puzzle-icon.svg"]) {
+          for (const path of ["site/vision/background.html", "site/vision/viewer.html", "site/vision/light-marker.svg", "site/puzzle/index.html", "site/puzzle/puzzle-icon.svg", "site/puzzle/build-info.json"]) {
             if (!existsSync(path)) throw new Error(`Missing deployment file: ${path}`);
           }
+          const buildInfo = JSON.parse(readFileSync("site/puzzle/build-info.json", "utf8"));
+          if (buildInfo.id !== process.env.GITHUB_SHA) throw new Error(`Unexpected puzzle build ID: ${buildInfo.id}`);
           NODE
 
       - name: Configure GitHub Pages

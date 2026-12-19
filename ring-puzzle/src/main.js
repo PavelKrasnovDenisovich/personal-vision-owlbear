@@ -5,9 +5,9 @@ const CENTER = 400;
 const STATE_KEY = "ru.codex.seal-rings/state";
 const LOCAL_KEY = "seal-rings-board-v1";
 const RING_DEFS = {
-  outer: { count: 16, inner: 278, outer: 378, color: "outer" },
-  middle: { count: 8, inner: 174, outer: 269, color: "middle" },
-  inner: { count: 4, inner: 82, outer: 164, color: "inner" },
+  outer: { count: 16, start: 1, inner: 278, outer: 378, color: "outer" },
+  middle: { count: 8, start: 17, inner: 174, outer: 269, color: "middle" },
+  inner: { count: 4, start: 25, inner: 82, outer: 164, color: "inner" },
 };
 const EXCHANGE_MODES = {
   "outer-middle": { pairRing: "outer", singleRing: "middle" },
@@ -20,6 +20,7 @@ let currentRole = "LOADING";
 let currentPlayerId = null;
 let partyPlayers = [];
 let exchangeMode = "outer-middle";
+const BUILD_ID = __BUILD_ID__;
 const selected = { first: null, pair: null };
 const ringElements = Object.fromEntries(
   Object.keys(RING_DEFS).map((name) => [name, document.getElementById(`${name}-ring`)]),
@@ -28,10 +29,15 @@ const ringElements = Object.fromEntries(
 function createBoard() {
   const initial = Object.fromEntries(Object.entries(RING_DEFS).map(([name, ring]) => [name, {
     rotation: 0,
-    tiles: Array.from({ length: ring.count }, (_, i) => i + 1),
+    tiles: initialTiles(name),
   }]));
   initial.allowedPlayerIds = [];
   return initial;
+}
+
+function initialTiles(name) {
+  const ring = RING_DEFS[name];
+  return Array.from({ length: ring.count }, (_, index) => ring.start + index);
 }
 
 function normalizeBoard(value) {
@@ -42,9 +48,17 @@ function normalizeBoard(value) {
     clean[name].rotation = Number.isInteger(saved.rotation)
       ? ((saved.rotation % ring.count) + ring.count) % ring.count
       : 0;
-    if (Array.isArray(saved.tiles) && saved.tiles.length === ring.count && saved.tiles.every(Number.isFinite)) {
+    if (Array.isArray(saved.tiles) && saved.tiles.length === ring.count && saved.tiles.every(Number.isInteger)) {
       clean[name].tiles = saved.tiles.map(Number);
     }
+  }
+  const allTiles = Object.keys(RING_DEFS).flatMap((name) => clean[name].tiles);
+  const tileCount = Object.values(RING_DEFS).reduce((total, ring) => total + ring.count, 0);
+  const validTiles = allTiles.length === tileCount
+    && new Set(allTiles).size === tileCount
+    && allTiles.every((tile) => tile >= 1 && tile <= tileCount);
+  if (!validTiles) {
+    for (const name of Object.keys(RING_DEFS)) clean[name].tiles = initialTiles(name);
   }
   if (Array.isArray(value?.allowedPlayerIds)) {
     clean.allowedPlayerIds = [...new Set(value.allowedPlayerIds.filter((id) => typeof id === "string"))];
@@ -80,7 +94,8 @@ function renderRing(name) {
   const current = board[name];
   const element = ringElements[name];
   const step = 360 / definition.count;
-  element.setAttribute("transform", `rotate(${current.rotation * step} ${CENTER} ${CENTER})`);
+  const degrees = current.rotation * step;
+  element.setAttribute("transform", `translate(${CENTER} ${CENTER}) rotate(${degrees}) translate(${-CENTER} ${-CENTER})`);
   element.replaceChildren();
 
   for (let index = 0; index < definition.count; index += 1) {
@@ -333,7 +348,7 @@ document.getElementById("reset").addEventListener("click", async () => {
   await changeBoard((next) => {
     for (const name of Object.keys(RING_DEFS)) {
       next[name].rotation = 0;
-      next[name].tiles = Array.from({ length: RING_DEFS[name].count }, (_, i) => i + 1);
+      next[name].tiles = initialTiles(name);
     }
   });
   updateInstructionForMode();
@@ -379,3 +394,25 @@ function connectToRoom() {
 
 if (OBR.isAvailable) connectToRoom();
 else loadLocalBoard();
+
+async function checkForDeploymentUpdate() {
+  try {
+    const url = new URL(`${import.meta.env.BASE_URL}build-info.json`, location.href);
+    url.searchParams.set("check", `${BUILD_ID}-${Date.now()}`);
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) return;
+    const deployment = await response.json();
+    if (deployment.id && deployment.id !== BUILD_ID) {
+      const reloadUrl = new URL(location.href);
+      reloadUrl.searchParams.set("deployment", deployment.id);
+      location.replace(reloadUrl.toString());
+    }
+  } catch {
+    // Keep using the loaded version while offline or before the deployment is ready.
+  }
+}
+
+if (BUILD_ID !== "dev") {
+  window.setInterval(checkForDeploymentUpdate, 30_000);
+  checkForDeploymentUpdate();
+}
