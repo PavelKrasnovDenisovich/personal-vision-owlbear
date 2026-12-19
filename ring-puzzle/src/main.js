@@ -10,30 +10,30 @@ const RING_DEFS = {
   inner: { count: 4, start: 25, inner: 82, outer: 164, color: "inner" },
 };
 const SYMBOLS = {
-  1: { name: "Притяжение", kind: "эльфийский", meaning: "Притягивает энергию к механизму." },
-  2: { name: "Отталкивание", kind: "эльфийский", meaning: "Отталкивает энергию от механизма." },
-  3: { name: "Втягивание", kind: "эльфийский", meaning: "Направляет энергию внутрь." },
-  4: { name: "Излучение", kind: "эльфийский", meaning: "Направляет энергию наружу." },
-  5: { name: "Проводимость", kind: "эльфийский", meaning: "Обеспечивает передачу энергии." },
-  6: { name: "Изоляция", kind: "эльфийский", meaning: "Препятствует передаче энергии." },
-  7: { name: "Резонанс", kind: "эльфийский", meaning: "Согласует частоту энергии с механизмом." },
-  8: { name: "Глушение", kind: "эльфийский", meaning: "Подавляет колебания энергии." },
-  9: { name: "Сжатие", kind: "эльфийский", meaning: "Концентрирует энергию." },
-  10: { name: "Сопротивление", kind: "эльфийский", meaning: "Противостоит движению энергии." },
-  11: { name: "Точность", kind: "эльфийский", meaning: "Задаёт точное направление воздействия." },
-  12: { name: "Рассеивание", kind: "эльфийский", meaning: "Размывает и распределяет энергию." },
-  13: { name: "Поток", kind: "эльфийский", meaning: "Поддерживает непрерывное движение энергии." },
-  14: { name: "Застой", kind: "эльфийский", meaning: "Останавливает движение энергии." },
-  15: { name: "Плотность", kind: "эльфийский", meaning: "Сохраняет концентрацию энергии." },
-  16: { name: "Разрежение", kind: "эльфийский", meaning: "Уменьшает концентрацию энергии." },
-  17: { name: "Усиление", kind: "тифлинский", meaning: "Увеличивает мощность энергии." },
-  18: { name: "Подавление", kind: "тифлинский", meaning: "Уменьшает интенсивность энергии." },
-  19: { name: "Разделение", kind: "тифлинский", meaning: "Отделяет энергию от источника." },
-  20: { name: "Связывание", kind: "тифлинский", meaning: "Соединяет разные потоки энергии." },
-  21: { name: "Стабилизация", kind: "тифлинский", meaning: "Удерживает энергию в устойчивом состоянии." },
-  22: { name: "Разрушение", kind: "тифлинский", meaning: "Нарушает структуру энергии." },
-  23: { name: "Преобразование", kind: "тифлинский", meaning: "Меняет свойства энергии." },
-  24: { name: "Рассеивание потока", kind: "тифлинский", meaning: "Размывает и распределяет поток энергии." },
+  1: { name: "Притяжение", kind: "эльфийский", meaning: "Притягивает энергию к механизму.", conflict: "Отталкивание" },
+  2: { name: "Отталкивание", kind: "эльфийский", meaning: "Отталкивает энергию от механизма.", conflict: "Притяжение" },
+  3: { name: "Втягивание", kind: "эльфийский", meaning: "Направляет энергию внутрь.", conflict: "Излучение" },
+  4: { name: "Излучение", kind: "эльфийский", meaning: "Направляет энергию наружу.", conflict: "Втягивание" },
+  5: { name: "Проводимость", kind: "эльфийский", meaning: "Обеспечивает передачу энергии.", conflict: "Изоляция" },
+  6: { name: "Изоляция", kind: "эльфийский", meaning: "Препятствует передаче энергии.", conflict: "Проводимость" },
+  7: { name: "Резонанс", kind: "эльфийский", meaning: "Согласует частоту энергии с механизмом.", conflict: "Глушение" },
+  8: { name: "Глушение", kind: "эльфийский", meaning: "Подавляет колебания энергии.", conflict: "Резонанс" },
+  9: { name: "Сжатие", kind: "эльфийский", meaning: "Концентрирует энергию.", conflict: "Сопротивление" },
+  10: { name: "Сопротивление", kind: "эльфийский", meaning: "Противостоит движению энергии.", conflict: "Сжатие" },
+  11: { name: "Точность", kind: "эльфийский", meaning: "Задаёт точное направление воздействия.", conflict: "Рассеивание" },
+  12: { name: "Рассеивание", kind: "эльфийский", meaning: "Размывает и распределяет энергию.", conflict: "Точность" },
+  13: { name: "Поток", kind: "эльфийский", meaning: "Поддерживает непрерывное движение энергии.", conflict: "Застой" },
+  14: { name: "Застой", kind: "эльфийский", meaning: "Останавливает движение энергии.", conflict: "Поток" },
+  15: { name: "Плотность", kind: "эльфийский", meaning: "Сохраняет концентрацию энергии.", conflict: "Разрежение" },
+  16: { name: "Разрежение", kind: "эльфийский", meaning: "Уменьшает концентрацию энергии.", conflict: "Плотность" },
+  17: { name: "Усиление", kind: "тифлинский", meaning: "Увеличивает мощность энергии.", conflict: "Подавление" },
+  18: { name: "Подавление", kind: "тифлинский", meaning: "Уменьшает интенсивность энергии.", conflict: "Усиление" },
+  19: { name: "Разделение", kind: "тифлинский", meaning: "Отделяет энергию от источника.", conflict: "Связывание" },
+  20: { name: "Связывание", kind: "тифлинский", meaning: "Соединяет разные потоки энергии.", conflict: "Разделение" },
+  21: { name: "Стабилизация", kind: "тифлинский", meaning: "Удерживает энергию в устойчивом состоянии.", conflict: "Разрушение" },
+  22: { name: "Разрушение", kind: "тифлинский", meaning: "Нарушает структуру энергии.", conflict: "Стабилизация" },
+  23: { name: "Преобразование", kind: "тифлинский", meaning: "Меняет свойства энергии.", conflict: "Рассеивание потока" },
+  24: { name: "Рассеивание потока", kind: "тифлинский", meaning: "Размывает и распределяет поток энергии.", conflict: "Преобразование" },
   25: { name: "Поглощение", kind: "гоблинский", meaning: "Забирает энергию и направляет её внутрь." },
   26: { name: "Высвобождение", kind: "гоблинский", meaning: "Выпускает накопленную энергию наружу." },
   27: { name: "Неизвестный знак", kind: "гоблинский", meaning: "" },
@@ -64,14 +64,26 @@ function createBoard() {
   const initial = Object.fromEntries(Object.entries(RING_DEFS).map(([name, ring]) => [name, {
     rotation: 0,
     tiles: initialTiles(name),
+    colors: initialColors(name),
   }]));
   initial.allowedPlayerIds = [];
+  initial.revealedNames = [];
+  initial.revealedMeanings = [];
+  initial.revealedConflicts = [];
   return initial;
 }
 
 function initialTiles(name) {
   const ring = RING_DEFS[name];
   return Array.from({ length: ring.count }, (_, index) => ring.start + index);
+}
+
+function colorForRing(name) {
+  return { outer: "elven", middle: "tiefling", inner: "goblin" }[name];
+}
+
+function initialColors(name) {
+  return Array(RING_DEFS[name].count).fill(colorForRing(name));
 }
 
 function normalizeBoard(value) {
@@ -85,6 +97,9 @@ function normalizeBoard(value) {
     if (Array.isArray(saved.tiles) && saved.tiles.length === ring.count && saved.tiles.every(Number.isInteger)) {
       clean[name].tiles = saved.tiles.map(Number);
     }
+    if (Array.isArray(saved.colors) && saved.colors.length === ring.count && saved.colors.every((color) => ["elven", "tiefling", "goblin"].includes(color))) {
+      clean[name].colors = [...saved.colors];
+    }
   }
   const allTiles = Object.keys(RING_DEFS).flatMap((name) => clean[name].tiles);
   const tileCount = Object.values(RING_DEFS).reduce((total, ring) => total + ring.count, 0);
@@ -96,6 +111,9 @@ function normalizeBoard(value) {
   }
   if (Array.isArray(value?.allowedPlayerIds)) {
     clean.allowedPlayerIds = [...new Set(value.allowedPlayerIds.filter((id) => typeof id === "string"))];
+  }
+  for (const key of ["revealedNames", "revealedMeanings", "revealedConflicts"]) {
+    if (Array.isArray(value?.[key])) clean[key] = [...new Set(value[key].filter((id) => Number.isInteger(id) && SYMBOLS[id]))];
   }
   return clean;
 }
@@ -149,7 +167,7 @@ function renderRing(name) {
 
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", sectorPath(start + 1, end - 1, definition.inner, definition.outer));
-    path.classList.add("sector", definition.color);
+    path.classList.add("sector", `color-${current.colors[index]}`);
     if (isSelected(name, index)) path.classList.add("selected");
     if (quadrantForCell(name, index) === 0) path.classList.add("main-sector");
     group.append(path);
@@ -164,7 +182,9 @@ function renderRing(name) {
     rune.setAttribute("d", runePath(current.tiles[index], label.x, label.y, name === "inner" ? 11 : 8));
     group.append(rune);
 
-    group.setAttribute("aria-label", `${ringLabel(name)}, ${SYMBOLS[current.tiles[index]]?.name || "знак"}`);
+    const activeSymbol = SYMBOLS[current.tiles[index]];
+    const identityHidden = activeSymbol && activeSymbol.kind !== "эльфийский" && !board.revealedNames.includes(current.tiles[index]);
+    group.setAttribute("aria-label", `${ringLabel(name)}, ${identityHidden ? "неизвестный знак" : activeSymbol?.name || "знак"}`);
 
     group.addEventListener("click", () => chooseCell(name, index));
     group.addEventListener("keydown", (event) => {
@@ -244,19 +264,42 @@ function renderKnowledgeBook() {
     const entries = Object.entries(SYMBOLS).filter(([, symbol]) => symbol.kind === kind);
     const heading = { goblin: "Гоблинские знаки", tiefling: "Тифлинские знаки", elven: "Эльфийские знаки" };
     const headingKey = { "гоблинский": "goblin", "тифлинский": "tiefling", "эльфийский": "elven" }[kind];
-    const relationLabel = kind === "тифлинский" ? "Нельзя сочетать с" : kind === "эльфийский" ? "Противодействует" : "";
-    return `<section class="knowledge-group"><h3>${heading[headingKey]}</h3><div class="knowledge-list">${entries.map(([id, symbol]) => `
-      <article class="knowledge-entry"><span class="knowledge-glyph ${kind}" aria-hidden="true">${runeText(Number(id))}</span>
-        <div><h4>${symbol.name}</h4><p>${symbol.meaning || "&nbsp;"}</p>
-          <dl>${relationLabel ? `<dt>${relationLabel}</dt><dd>&nbsp;</dd>` : "<dt>&nbsp;</dt><dd>&nbsp;</dd>"}</dl>
-        </div></article>`).join("")}</div></section>`;
+    return `<section class="knowledge-group"><h3>${heading[headingKey]}</h3><div class="knowledge-list">${entries.map(([rawId, symbol]) => {
+      const id = Number(rawId);
+      const hidden = kind !== "эльфийский" && !board.revealedNames.includes(id);
+      const title = hidden ? "Неизвестный знак" : symbol.name;
+      const meaning = hidden || (kind !== "эльфийский" && !board.revealedMeanings.includes(id)) ? "&nbsp;" : (symbol.meaning || "&nbsp;");
+      const conflict = board.revealedConflicts.includes(id) ? (symbol.conflict || "Нет известных запретов.") : "";
+      const controls = currentRole === "GM" ? `
+        ${hidden ? `<button class="knowledge-action" data-reveal="identity" data-symbol="${id}">Раскрыть</button>` : ""}
+        ${symbol.conflict ? `<button class="knowledge-action secondary" data-reveal="conflict" data-symbol="${id}">${conflict ? "Скрыть запрет" : "Нельзя сочетать"}</button>` : ""}` : "";
+      return `<article class="knowledge-entry"><svg class="knowledge-glyph ${colorForKind(kind)}" viewBox="0 0 32 32" aria-hidden="true"><path d="${runePath(id, 16, 16, 10)}"/></svg>
+        <div class="knowledge-copy"><h4>${escapeHTML(title)}</h4><p>${meaning === "&nbsp;" ? meaning : escapeHTML(meaning)}</p>
+          ${conflict ? `<div class="knowledge-conflict">${kind === "эльфийский" ? "Противодействует:" : "Нельзя сочетать с:"} ${escapeHTML(symbol.conflict)}</div>` : ""}${controls}
+        </div></article>`;
+    }).join("")}</div></section>`;
   }).join("");
 }
 
-function runeText(id) {
-  const marks = ["✦", "◇", "⌁", "⊙", "⌘", "⟡", "⋈", "⟐", "⌖", "⤢", "⟟", "⟁", "∿", "⋇", "⟊", "⥁"];
-  return marks[(id - 1) % marks.length];
+function colorForKind(kind) {
+  return { "эльфийский": "color-elven", "тифлинский": "color-tiefling", "гоблинский": "color-goblin" }[kind];
 }
+
+document.getElementById("knowledge-groups").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-reveal]");
+  if (!button || currentRole !== "GM") return;
+  const id = Number(button.dataset.symbol);
+  const action = button.dataset.reveal;
+  await changeBoard((next) => {
+    const key = action === "identity" ? "revealedNames" : "revealedConflicts";
+    const values = new Set(next[key]);
+    if (action === "conflict" && values.has(id)) values.delete(id);
+    else values.add(id);
+    next[key] = [...values];
+    if (action === "identity") next.revealedMeanings = [...new Set([...next.revealedMeanings, id])];
+  });
+  renderKnowledgeBook();
+});
 
 function angleDistance(a, b) {
   return Math.abs(((a - b + 540) % 360) - 180);
@@ -336,9 +379,17 @@ async function chooseCell(name, index) {
     const firstValue = pair[first];
     const secondValue = pair[second];
     const singleValue = single[index];
+    const pairColors = next[rule.pairRing].colors;
+    const singleColors = next[rule.singleRing].colors;
+    const firstColor = pairColors[first];
+    const secondColor = pairColors[second];
+    const singleColor = singleColors[index];
     pair[first] = singleValue;
     pair[second] = firstValue;
     single[index] = secondValue;
+    pairColors[first] = singleColor;
+    pairColors[second] = firstColor;
+    singleColors[index] = secondColor;
   });
   instruction.textContent = "Три совмещённые ячейки обменялись значениями по кругу.";
 }
@@ -394,6 +445,7 @@ function renderAll() {
   renderAccessPanel();
   renderAccessGate();
   evaluateFormulas();
+  renderKnowledgeBook();
 }
 
 function updateInstructionForMode() {
@@ -451,6 +503,7 @@ document.getElementById("reset").addEventListener("click", async () => {
     for (const name of Object.keys(RING_DEFS)) {
       next[name].rotation = 0;
       next[name].tiles = initialTiles(name);
+      next[name].colors = initialColors(name);
     }
   });
   updateInstructionForMode();

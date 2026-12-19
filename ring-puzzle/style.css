@@ -46,12 +46,12 @@ h1 em { color: #cfb8e4; font-weight: 500; }
 .ring { transition: none; }
 .sector { cursor: pointer; stroke-width: 1.5; transition: filter .16s ease, fill .16s ease; }
 .sector:hover { filter: brightness(1.3); }
-.sector.outer { fill: #4a4014; stroke: #eee36a; }
-.sector.middle { fill: #43165c; stroke: #bd4df2; }
-.sector.inner { fill: #50111d; stroke: #ef334b; }
-.sector.outer.selected { fill: #9a8b25; stroke: #fff59a; filter: url(#soft-glow); }
-.sector.middle.selected { fill: #7625a0; stroke: #e28aff; filter: url(#soft-glow); }
-.sector.inner.selected { fill: #8d1b30; stroke: #ff7789; filter: url(#soft-glow); }
+.sector.color-elven { fill: #4a4014; stroke: #eee36a; }
+.sector.color-tiefling { fill: #43165c; stroke: #bd4df2; }
+.sector.color-goblin { fill: #50111d; stroke: #ef334b; }
+.sector.color-elven.selected { fill: #9a8b25; stroke: #fff59a; filter: url(#soft-glow); }
+.sector.color-tiefling.selected { fill: #7625a0; stroke: #e28aff; filter: url(#soft-glow); }
+.sector.color-goblin.selected { fill: #8d1b30; stroke: #ff7789; filter: url(#soft-glow); }
 .sector.main-sector { stroke-width: 3; filter: brightness(1.3); }
 .rune-mark { pointer-events: none; fill: none; stroke: #fff6f1; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: url(#soft-glow); }
 .tile-diamond { pointer-events: none; fill: none; stroke: #eee5ef; stroke-width: 1.3; opacity: .67; }
@@ -122,10 +122,14 @@ h2 { font-size: 40px; line-height: .92; margin: 11px 0 13px; }
 .knowledge-group h3 { margin: 4px 0 10px; color: #e4d76d; font-size: 13px; }
 .knowledge-list { display: grid; gap: 7px; }
 .knowledge-entry { display: flex; gap: 10px; padding: 10px; border: 1px solid #382842; border-radius: 8px; background: #1d1523; }
-.knowledge-glyph { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border: 1px solid currentColor; border-radius: 50%; font-size: 17px; }
-.knowledge-glyph.гоблинский { color: #ff6876; }
-.knowledge-glyph.тифлинский { color: #c35af0; }
-.knowledge-glyph.эльфийский { color: #e6da70; }
+.knowledge-glyph { flex: 0 0 30px; width: 30px; height: 30px; padding: 4px; border: 1px solid currentColor; border-radius: 50%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.knowledge-glyph.color-goblin { color: #ff6876; }
+.knowledge-glyph.color-tiefling { color: #c35af0; }
+.knowledge-glyph.color-elven { color: #e6da70; }
+.knowledge-copy { min-width: 0; flex: 1; }
+.knowledge-action { margin: 4px 5px 0 0; padding: 5px 8px; border: 1px solid #8a65a1; border-radius: 5px; color: #f2dfff; background: #392348; font-size: 9px; cursor: pointer; }
+.knowledge-action.secondary { color: #f2df89; border-color: #897a3d; background: #302918; }
+.knowledge-conflict { margin: 4px 0; color: #f2df89; font-size: 10px; }
 .knowledge-entry h4 { margin: 0; color: #f4edf5; font-size: 11px; }
 .knowledge-entry p { min-height: 24px; margin: 4px 0 7px; color: #b7aabc; font-size: 10px; line-height: 1.45; }
 .knowledge-entry dl { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 0; font-size: 9px; }
