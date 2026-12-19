@@ -113,6 +113,7 @@ h2 { font-size: 40px; line-height: .92; margin: 11px 0 13px; }
 .result-overlay.failure .result-mark { color: #ff5264; }
 .result-card h2 { margin: 16px 0 10px; font-size: clamp(42px, 8vw, 66px); }
 .result-card p { margin: 0 auto 28px; max-width: 430px; color: #e4dbe8; font-size: 16px; line-height: 1.7; }
+.gm-formula-debug { max-height: 34vh; margin: 0 auto 24px; overflow: auto; padding: 14px; border: 1px solid #554563; border-radius: 8px; color: #d3c7db; background: #100d14; font: 10px/1.6 "Manrope", sans-serif; text-align: left; white-space: pre-wrap; }
 .result-card button { min-height: 46px; padding: 0 22px; border: 1px solid #c9b95d; border-radius: 8px; color: #fff5bf; background: #302719; cursor: pointer; }
 .knowledge-book { margin: 26px 0 0; border: 1px solid #493252; border-radius: 12px; background: #17111d; overflow: hidden; }
 .knowledge-book summary { display: flex; align-items: center; gap: 14px; padding: 17px 20px; cursor: pointer; list-style: none; }

@@ -100,6 +100,7 @@ function createBoard() {
   initial.revealedNames = [];
   initial.revealedMeanings = [];
   initial.revealedConflicts = [];
+  initial.hiddenIdentities = [];
   return initial;
 }
 
@@ -142,7 +143,7 @@ function normalizeBoard(value) {
   if (Array.isArray(value?.allowedPlayerIds)) {
     clean.allowedPlayerIds = [...new Set(value.allowedPlayerIds.filter((id) => typeof id === "string"))];
   }
-  for (const key of ["revealedNames", "revealedMeanings", "revealedConflicts"]) {
+  for (const key of ["revealedNames", "revealedMeanings", "revealedConflicts", "hiddenIdentities"]) {
     if (Array.isArray(value?.[key])) clean[key] = [...new Set(value[key].filter((id) => Number.isInteger(id) && SYMBOLS[id]))];
   }
   return clean;
@@ -217,7 +218,8 @@ function renderRing(name) {
     group.append(runeGroup);
 
     const activeSymbol = SYMBOLS[current.tiles[index]];
-    const identityHidden = activeSymbol && activeSymbol.kind !== "эльфийский" && !board.revealedNames.includes(current.tiles[index]);
+    const identityHidden = activeSymbol && (board.hiddenIdentities.includes(current.tiles[index])
+      || (activeSymbol.kind !== "эльфийский" && !board.revealedNames.includes(current.tiles[index])));
     group.setAttribute("aria-label", `${ringLabel(name)}, ${identityHidden ? "неизвестный знак" : activeSymbol?.name || "знак"}`);
 
     group.addEventListener("click", () => chooseCell(name, index));
@@ -283,12 +285,12 @@ function renderKnowledgeBook() {
     const headingKey = { "гоблинский": "goblin", "тифлинский": "tiefling", "эльфийский": "elven" }[kind];
     return `<section class="knowledge-group"><h3>${heading[headingKey]}</h3><div class="knowledge-list">${entries.map(([rawId, symbol]) => {
       const id = Number(rawId);
-      const hidden = kind !== "эльфийский" && !board.revealedNames.includes(id);
+      const hidden = board.hiddenIdentities.includes(id) || (kind !== "эльфийский" && !board.revealedNames.includes(id));
       const title = hidden ? "Неизвестный знак" : symbol.name;
       const meaning = hidden || (kind !== "эльфийский" && !board.revealedMeanings.includes(id)) ? "&nbsp;" : (symbol.meaning || "&nbsp;");
       const conflict = board.revealedConflicts.includes(id) ? (symbol.conflict || "Нет известных запретов.") : "";
       const controls = currentRole === "GM" ? `
-        ${hidden ? `<button class="knowledge-action" data-reveal="identity" data-symbol="${id}">Раскрыть</button>` : ""}
+        <button class="knowledge-action" data-reveal="identity" data-symbol="${id}">${hidden ? "Раскрыть" : "Скрыть символ"}</button>
         ${symbol.conflict ? `<button class="knowledge-action secondary" data-reveal="conflict" data-symbol="${id}">${conflict ? "Скрыть запрет" : "Нельзя сочетать"}</button>` : ""}` : "";
       return `<article class="knowledge-entry"><svg class="knowledge-glyph ${colorForKind(kind)}" viewBox="0 0 32 32" aria-hidden="true"><path d="${SYMBOL_GLYPHS[id]}"/></svg>
         <div class="knowledge-copy"><h4>${escapeHTML(title)}</h4><p>${meaning === "&nbsp;" ? meaning : escapeHTML(meaning)}</p>
@@ -308,25 +310,48 @@ document.getElementById("knowledge-groups").addEventListener("click", async (eve
   const id = Number(button.dataset.symbol);
   const action = button.dataset.reveal;
   await changeBoard((next) => {
-    const key = action === "identity" ? "revealedNames" : "revealedConflicts";
+    if (action === "identity") {
+      const hidden = next.hiddenIdentities.includes(id) || (SYMBOLS[id].kind !== "эльфийский" && !next.revealedNames.includes(id));
+      if (hidden) {
+        next.hiddenIdentities = next.hiddenIdentities.filter((value) => value !== id);
+        if (SYMBOLS[id].kind !== "эльфийский") {
+          next.revealedNames = [...new Set([...next.revealedNames, id])];
+          next.revealedMeanings = [...new Set([...next.revealedMeanings, id])];
+        }
+      } else {
+        next.hiddenIdentities = [...new Set([...next.hiddenIdentities, id])];
+      }
+      return;
+    }
+    const key = "revealedConflicts";
     const values = new Set(next[key]);
-    if (action === "conflict" && values.has(id)) values.delete(id);
+    if (values.has(id)) values.delete(id);
     else values.add(id);
     next[key] = [...values];
-    if (action === "identity") next.revealedMeanings = [...new Set([...next.revealedMeanings, id])];
   });
   renderKnowledgeBook();
 });
 
 document.getElementById("check-formula").addEventListener("click", () => {
   const result = evaluateFormulas();
+  const central = symbolsInQuadrant("inner", 0)[0];
+  const penalty = central === 25 ? "Потеряно 2 HP." : central === 26 ? "Получено 15 урона." : "";
   const overlay = document.getElementById("result-overlay");
   overlay.classList.toggle("success", Boolean(result));
   overlay.classList.toggle("failure", !result);
   document.getElementById("result-title").textContent = result ? "Формула изучена" : "Формула неверна";
   document.getElementById("result-message").textContent = result
     ? `Вы восстановили формулу «${result.title}» и поняли назначение механизма.`
-    : "Механизм отторгает ошибочную формулу. Потеряно 2 HP.";
+    : `Механизм отторгает ошибочную формулу. ${penalty}`.trim();
+  const debug = document.getElementById("gm-formula-debug");
+  debug.hidden = Boolean(result) || currentRole !== "GM";
+  if (!debug.hidden) {
+    debug.textContent = [0, 1, 2, 3].map((quadrant) => {
+      const label = ["Главный", "Второй", "Третий", "Четвёртый"][quadrant];
+      const names = ["inner", "middle", "outer"].map((ring) => `${ringLabel(ring)}: ${symbolsInQuadrant(ring, quadrant).map((id) => SYMBOLS[id]?.name || id).join(", ") || "—"}`);
+      return `${label}: ${names.join(" | ")}`;
+    }).join("\n");
+  }
   overlay.hidden = false;
 });
 
