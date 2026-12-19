@@ -26,7 +26,7 @@ const SYMBOLS = {
   14: { name: "Застой", kind: "эльфийский", meaning: "Останавливает движение энергии.", conflict: "Поток" },
   15: { name: "Плотность", kind: "эльфийский", meaning: "Сохраняет концентрацию энергии.", conflict: "Разрежение" },
   16: { name: "Разрежение", kind: "эльфийский", meaning: "Уменьшает концентрацию энергии.", conflict: "Плотность" },
-  17: { name: "Усиление", kind: "тифлинский", meaning: "Увеличивает мощность энергии.", conflict: "Подавление" },
+  17: { name: "Усиление", kind: "тифлинский", meaning: "Увеличивает мощность энергии; его знак изображает пламя.", conflict: "Подавление" },
   18: { name: "Подавление", kind: "тифлинский", meaning: "Уменьшает интенсивность энергии.", conflict: "Усиление" },
   19: { name: "Разделение", kind: "тифлинский", meaning: "Отделяет энергию от источника.", conflict: "Связывание" },
   20: { name: "Связывание", kind: "тифлинский", meaning: "Соединяет разные потоки энергии.", conflict: "Разделение" },
@@ -232,7 +232,7 @@ function renderRing(name) {
 }
 
 function ringLabel(name) {
-  return { outer: "эльфийский (внешний)", middle: "тифлинский (средний)", inner: "гоблинский (центральный)" }[name];
+  return { outer: "внешний", middle: "средний", inner: "центральный" }[name];
 }
 
 function areNeighbors(a, b, count) {
@@ -267,15 +267,10 @@ function sameSequence(actual, expected) {
 }
 
 function evaluateFormulas() {
-  const found = FORMULAS.find((formula) => [0, 1, 2, 3].some((quadrant) =>
+  return FORMULAS.find((formula) => [0, 1, 2, 3].some((quadrant) =>
     sameSequence(symbolsInQuadrant("inner", quadrant), [formula.goblin])
     && sameSequence(symbolsInQuadrant("middle", quadrant), formula.tifling)
     && sameSequence(symbolsInQuadrant("outer", quadrant), formula.elven)));
-  const status = document.getElementById("formula-status");
-  const allowed = !OBR.isAvailable || currentRole === "GM"
-    || (currentRole === "PLAYER" && board.allowedPlayerIds.includes(currentPlayerId));
-  status.hidden = !found || !allowed;
-  if (found) document.getElementById("formula-message").textContent = `Вы восстановили формулу «${found.title}» и поняли назначение механизма.`;
 }
 
 function renderKnowledgeBook() {
@@ -283,7 +278,7 @@ function renderKnowledgeBook() {
   const kinds = ["гоблинский", "тифлинский", "эльфийский"];
   groups.innerHTML = kinds.map((kind) => {
     const entries = Object.entries(SYMBOLS).filter(([, symbol]) => symbol.kind === kind);
-    const heading = { goblin: "Гоблинские знаки", tiefling: "Тифлинские знаки", elven: "Эльфийские знаки" };
+    const heading = { goblin: "Знаки центрального круга", tiefling: "Знаки среднего круга", elven: "Знаки внешнего круга" };
     const headingKey = { "гоблинский": "goblin", "тифлинский": "tiefling", "эльфийский": "elven" }[kind];
     return `<section class="knowledge-group"><h3>${heading[headingKey]}</h3><div class="knowledge-list">${entries.map(([rawId, symbol]) => {
       const id = Number(rawId);
@@ -320,6 +315,22 @@ document.getElementById("knowledge-groups").addEventListener("click", async (eve
     if (action === "identity") next.revealedMeanings = [...new Set([...next.revealedMeanings, id])];
   });
   renderKnowledgeBook();
+});
+
+document.getElementById("check-formula").addEventListener("click", () => {
+  const result = evaluateFormulas();
+  const overlay = document.getElementById("result-overlay");
+  overlay.classList.toggle("success", Boolean(result));
+  overlay.classList.toggle("failure", !result);
+  document.getElementById("result-title").textContent = result ? "Формула изучена" : "Формула неверна";
+  document.getElementById("result-message").textContent = result
+    ? `Вы восстановили формулу «${result.title}» и поняли назначение механизма.`
+    : "Механизм отторгает ошибочную формулу. Потеряно 2 HP.";
+  overlay.hidden = false;
+});
+
+document.getElementById("result-close").addEventListener("click", () => {
+  document.getElementById("result-overlay").hidden = true;
 });
 
 function angleDistance(a, b) {

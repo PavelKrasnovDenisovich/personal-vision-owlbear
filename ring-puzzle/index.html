@@ -34,9 +34,9 @@
                 <radialGradient id="hub" cx="45%" cy="35%"><stop offset="0" stop-color="#55236c"/><stop offset="1" stop-color="#100a16"/></radialGradient>
               </defs>
               <circle class="wheel-shadow" cx="400" cy="400" r="392" />
-              <g id="outer-ring" class="ring" aria-label="Внешний эльфийский обруч"></g>
-              <g id="middle-ring" class="ring" aria-label="Средний тифлинский обруч"></g>
-              <g id="inner-ring" class="ring" aria-label="Центральный гоблинский обруч"></g>
+              <g id="outer-ring" class="ring" aria-label="Внешний обруч"></g>
+              <g id="middle-ring" class="ring" aria-label="Средний обруч"></g>
+              <g id="inner-ring" class="ring" aria-label="Центральный обруч"></g>
               <circle class="hub-edge" cx="400" cy="400" r="74" />
               <circle class="hub" cx="400" cy="400" r="65" />
               <path class="hub-mark" d="M400 355 414 385 400 400 386 385Z M400 445 414 415 400 400 386 415Z M355 400 385 386 400 400 385 414Z M445 400 415 386 400 400 415 414Z" />
@@ -65,27 +65,30 @@
 
           <div class="ring-controls">
             <section class="ring-control" data-ring="outer">
-              <div class="ring-name"><span class="ring-dot outer-dot"></span><div><strong>Эльфийский · внешний</strong></div></div>
+              <div class="ring-name"><span class="ring-dot outer-dot"></span><div><strong>Внешний обруч</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внешнее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внешнее кольцо по часовой стрелке">↷</button></div>
             </section>
             <section class="ring-control" data-ring="middle">
-              <div class="ring-name"><span class="ring-dot middle-dot"></span><div><strong>Тифлинский · средний</strong></div></div>
+              <div class="ring-name"><span class="ring-dot middle-dot"></span><div><strong>Средний обруч</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть среднее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть среднее кольцо по часовой стрелке">↷</button></div>
             </section>
             <section class="ring-control" data-ring="inner">
-              <div class="ring-name"><span class="ring-dot inner-dot"></span><div><strong>Гоблинский · центральный</strong></div></div>
+              <div class="ring-name"><span class="ring-dot inner-dot"></span><div><strong>Центральный обруч</strong></div></div>
               <div class="turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть внутреннее кольцо против часовой стрелки">↶</button><button type="button" data-turn="1" aria-label="Повернуть внутреннее кольцо по часовой стрелке">↷</button></div>
             </section>
           </div>
 
           <div class="legend"><span class="legend-icon">⟷</span><span><strong>Групповая перестановка</strong><br />Две соседние ячейки и одна из соседнего обруча</span></div>
           <button class="reset-button" id="reset" type="button"><span aria-hidden="true">⟲</span> Сбросить расположение</button>
+          <button class="check-button" id="check-formula" type="button">Проверить формулу</button>
           <p class="shared-note">Изменения видны всем допущенным игрокам.</p>
         </aside>
       </section>
-      <section id="formula-status" class="formula-status" hidden aria-live="polite">
-        <div class="formula-success-mark" aria-hidden="true">✦</div>
-        <div><h2>Формула изучена</h2><p id="formula-message"></p></div>
+      <section id="result-overlay" class="result-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <div class="result-card"><div id="result-mark" class="result-mark" aria-hidden="true">✦</div>
+          <h2 id="result-title"></h2><p id="result-message"></p>
+          <button id="result-close" type="button">Вернуться к механизму</button>
+        </div>
       </section>
       <details class="knowledge-book" id="knowledge-book">
         <summary><span class="book-emblem" aria-hidden="true">⌑</span><span><strong>Книга знаний</strong><small>Символы и заметки исследователей</small></span></summary>
