@@ -262,15 +262,16 @@ function symbolsInQuadrant(name, quadrant) {
     .map((cell) => cell.symbol);
 }
 
-function sameSequence(actual, expected) {
-  return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
+function containsFormulaSymbols(actual, expected) {
+  return actual.length === expected.length
+    && expected.every((symbol) => actual.includes(symbol));
 }
 
 function evaluateFormulas() {
   return FORMULAS.find((formula) => [0, 1, 2, 3].some((quadrant) =>
-    sameSequence(symbolsInQuadrant("inner", quadrant), [formula.goblin])
-    && sameSequence(symbolsInQuadrant("middle", quadrant), formula.tifling)
-    && sameSequence(symbolsInQuadrant("outer", quadrant), formula.elven)));
+    containsFormulaSymbols(symbolsInQuadrant("inner", quadrant), [formula.goblin])
+    && containsFormulaSymbols(symbolsInQuadrant("middle", quadrant), formula.tifling)
+    && containsFormulaSymbols(symbolsInQuadrant("outer", quadrant), formula.elven)));
 }
 
 function renderKnowledgeBook() {
