@@ -71,7 +71,7 @@ const SYMBOL_GLYPHS = {
 };
 const FORMULAS = [
   { title: "Извлечение энергии", goblin: 25, tifling: [19, 17], elven: [1, 3, 5, 7] },
-  { title: "Высвобождение энергии", goblin: 26, tifling: [23, 21], elven: [4, 9, 5, 15] },
+  { title: "Высвобождение энергии", goblin: 26, tifling: [23, 21], elven: [4, 5, 9, 6] },
 ];
 const EXCHANGE_MODES = {
   "outer-middle": { pairRing: "outer", singleRing: "middle" },
@@ -208,7 +208,7 @@ function renderRing(name) {
     diamond.setAttribute("d", `M ${label.x} ${label.y - diamondSize} L ${label.x + diamondSize} ${label.y} L ${label.x} ${label.y + diamondSize} L ${label.x - diamondSize} ${label.y} Z`);
     group.append(diamond);
 
-    const runeSize = name === "inner" ? 14 : 12;
+    const runeSize = name === "outer" ? 15 : 17;
     const runeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     runeGroup.classList.add("rune-mark");
     runeGroup.setAttribute("transform", `translate(${label.x - runeSize} ${label.y - runeSize}) scale(${runeSize / 16})`);
@@ -269,11 +269,23 @@ function containsFormulaSymbols(actual, expected) {
     && expected.every((symbol) => actual.includes(symbol));
 }
 
+function opposingSignsAreSeparated(actual) {
+  for (let first = 0; first < actual.length; first += 1) {
+    for (let second = first + 1; second < actual.length; second += 1) {
+      const firstSymbol = SYMBOLS[actual[first]];
+      const secondSymbol = SYMBOLS[actual[second]];
+      if (firstSymbol?.conflict === secondSymbol?.name && second - first < 2) return false;
+    }
+  }
+  return true;
+}
+
 function evaluateFormulas() {
   return FORMULAS.find((formula) => [0, 1, 2, 3].some((quadrant) =>
     containsFormulaSymbols(symbolsInQuadrant("inner", quadrant), [formula.goblin])
     && containsFormulaSymbols(symbolsInQuadrant("middle", quadrant), formula.tifling)
-    && containsFormulaSymbols(symbolsInQuadrant("outer", quadrant), formula.elven)));
+    && containsFormulaSymbols(symbolsInQuadrant("outer", quadrant), formula.elven)
+    && opposingSignsAreSeparated(symbolsInQuadrant("outer", quadrant))));
 }
 
 function renderKnowledgeBook() {

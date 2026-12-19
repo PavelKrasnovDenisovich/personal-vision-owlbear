@@ -163,30 +163,30 @@ h2 { font-size: 40px; line-height: .92; margin: 11px 0 13px; }
 /* A worn stone-and-metal finish for the medieval mechanism. */
 body {
   color: #eee6d4;
-  background-color: #1b191a;
+  background-color: #141213;
   background-image:
     radial-gradient(ellipse at 18% 28%, rgba(108, 73, 113, .16), transparent 34rem),
     radial-gradient(ellipse at 83% 72%, rgba(111, 44, 49, .12), transparent 32rem),
     repeating-linear-gradient(3deg, rgba(255,255,255,.018) 0 1px, transparent 1px 5px),
-    linear-gradient(145deg, #302d2b, #1a1819 58%, #252021);
+    linear-gradient(145deg, #252222, #141213 58%, #1b1718);
   font-family: "Cormorant Garamond", Georgia, serif;
 }
 .page-shell { position: relative; }
 .device-frame, .controls-panel, .knowledge-book, .access-panel, .locked-screen, .knowledge-entry, .player-access, .result-card {
   border-color: #6b5b46;
   border-radius: 6px;
-  background-color: #282421;
+  background-color: #201d1c;
   background-image:
     repeating-linear-gradient(17deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px),
-    linear-gradient(145deg, rgba(79,70,62,.62), rgba(31,27,27,.96));
+    linear-gradient(145deg, rgba(58,52,47,.58), rgba(24,22,22,.98));
   box-shadow: inset 0 1px rgba(255,255,255,.08), inset 0 -2px rgba(0,0,0,.32), 0 9px 22px #0005;
 }
 .device-frame { border-width: 3px; }
 .device-topline, .device-footline { color: #c1b6a4; border-color: #665846; }
 .controls-panel { border-width: 2px; }
-.sector.color-elven { fill: #4a4014; stroke: #e4d26b; }
-.sector.color-tiefling { fill: #431d4d; stroke: #b67bc3; }
-.sector.color-goblin { fill: #501b20; stroke: #d76666; }
+.sector.color-elven { fill: #393210; stroke: #e4d26b; }
+.sector.color-tiefling { fill: #32163d; stroke: #b67bc3; }
+.sector.color-goblin { fill: #401418; stroke: #d76666; }
 .sector.color-elven.selected { fill: #756526; stroke: #efe18a; filter: none; }
 .sector.color-tiefling.selected { fill: #603268; stroke: #d4a0da; filter: none; }
 .sector.color-goblin.selected { fill: #762d31; stroke: #e88881; filter: none; }
@@ -207,7 +207,8 @@ body {
 .turn-buttons button { border-color: #6b5a48; color: #ebd8a8; background: linear-gradient(#40382e, #282421); }
 .access-panel { border-color: #81674a; }
 .knowledge-entry { background-color: #282421; }
-.knowledge-glyph { filter: none; }
+.knowledge-glyph { filter: none; flex-basis: 40px; width: 40px; height: 40px; padding: 3px; stroke-width: 2.25; }
+.knowledge-entry { padding: 12px; gap: 12px; background-color: #1e1b1a; }
 .result-overlay { background: rgba(15,13,13,.96); backdrop-filter: none; }
 .result-card { border-radius: 8px; }
 .result-overlay.success .result-card { border-color: #bca14f; }
