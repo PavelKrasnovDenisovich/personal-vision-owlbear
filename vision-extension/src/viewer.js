@@ -39,7 +39,7 @@ OBR.onReady(async () => {
     const sceneItems = await OBR.scene.items.getItems();
     const state = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
     if (previewAssignment && params.get("previewAmbient")) state.ambient = params.get("previewAmbient");
-    await syncNativeVision(state, effectivePlayerId, sceneItems, previewAssignment);
+    await syncNativeVision(state, effectivePlayerId, sceneItems, previewAssignment, true);
   };
 
   const clearPreview = async () => {

@@ -30,18 +30,19 @@ function namedLight(item) {
   return profiles[name] || null;
 }
 
-function makeLight(id, name, item, radius, lightType) {
+function makeLight(id, name, item, radius, lightType, zIndex = 1, attached = true) {
   const stableItemId = stableId(`${EXTENSION_ID}/light/${id}`);
-  return buildLight()
+  const builder = buildLight()
     .id(stableItemId)
     .name(name)
-    .position(item.position)
-    .attachedTo(item.id)
+    .position(item.position);
+  if (attached) builder.attachedTo(item.id);
+  return builder
     .layer("FOG")
     .locked(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    .zIndex(1)
+    .zIndex(zIndex)
     .metadata({ [NATIVE_KEY]: true, sourceKey: id })
     .attenuationRadius(Math.max(0, radius))
     .sourceRadius(0)
@@ -73,14 +74,20 @@ const equalShape = (a, b) => [
   "innerAngle", "outerAngle", "lightType", "points", "doubleSided", "blocking", "zIndex",
 ].every((key) => JSON.stringify(a?.[key]) === JSON.stringify(b?.[key]));
 
-async function applyDesiredItems(state, playerId, sceneItems, previewAssignment) {
-  const [dpi, existingItems] = await Promise.all([
+async function applyDesiredItems(state, playerId, sceneItems, previewAssignment, suppressGmReveal) {
+  const [dpi, existingItems, role] = await Promise.all([
     OBR.scene.grid.getDpi(),
     OBR.scene.local.getItems(),
+    OBR.player.getRole(),
   ]);
   const cellSize = Number(dpi) > 0 ? Number(dpi) : 70;
   const active = previewAssignment || Object.values(state.assignments || {}).find((entry) => entry.playerId === playerId);
   const desired = [];
+
+  if (!suppressGmReveal && role === "GM" && state.gmReveal?.[playerId]) {
+    const center = await OBR.viewport.getPosition();
+    desired.push(makeLight("gm-reveal", "Личный обзор · карта мастера", { position: center }, 10_000_000, "PRIMARY", 2, false));
+  }
 
   if (active && active.mode !== "blind") {
     const token = itemById(sceneItems, active.tokenId);
@@ -133,13 +140,13 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment)
   if (addItems.length) await OBR.scene.local.addItems(addItems);
 }
 
-export function syncNativeVision(metadata, playerId, sceneItems, previewAssignment = null) {
+export function syncNativeVision(metadata, playerId, sceneItems, previewAssignment = null, suppressGmReveal = false) {
   const next = updateQueue.then(async () => {
     const state = metadata?.[STATE_KEY] || metadata || {};
     state.assignments ||= {};
     state.lights ||= {};
     state.walls ||= {};
-    await applyDesiredItems(state, playerId, sceneItems, previewAssignment);
+    await applyDesiredItems(state, playerId, sceneItems, previewAssignment, suppressGmReveal);
   });
   updateQueue = next.catch((error) => console.warn("Не удалось обновить нативное зрение Owlbear", error));
   return next;

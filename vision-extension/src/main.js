@@ -1,6 +1,7 @@
 import OBR, { buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { version as extensionVersion } from "../package.json";
+import { syncNativeVision } from "./native-vision.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -20,6 +21,7 @@ let roomState = { assignments: {}, lights: {}, walls: {} };
 let players = [];
 let items = [];
 let wallGuideSignature = null;
+let gmPlayerId = null;
 
 const LIGHT_PRESETS = {
   candle: { name: "Свеча · малый свет", brightCells: 1, dimCells: 2, tint: false },
@@ -34,19 +36,23 @@ const characterTokens = () => items.filter((item) => item.layer === "CHARACTER" 
 const lightObjects = () => items.filter((item) => item.type === "IMAGE" && ["CHARACTER", "PROP", "ATTACHMENT"].includes(item.layer) && !item.metadata?.[LIGHT_MARKER_KEY]);
 
 async function refresh() {
-  const [metadata, party, sceneItems] = await Promise.all([
+  const [metadata, party, sceneItems, currentPlayerId] = await Promise.all([
     OBR.scene.getMetadata(),
     OBR.party.getPlayers(),
     OBR.scene.items.getItems(),
+    OBR.player.getId(),
   ]);
   roomState = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
   roomState.ambient ||= "bright";
   roomState.assignments ||= {};
   roomState.lights ||= {};
   roomState.walls ||= {};
+  roomState.gmReveal ||= {};
+  gmPlayerId = currentPlayerId;
   players = party.filter((player) => player.role === "PLAYER");
   items = sceneItems;
   await syncWallGuides();
+  await syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items);
   render();
 }
 
@@ -107,6 +113,7 @@ function render() {
     <header><div class="eyebrow">OWLBEAR RODEO · ОТДЕЛЬНОЕ РАСШИРЕНИЕ</div><h1>Личный обзор <span class="version-tag">v${extensionVersion}</span></h1><p>Каждый игрок видит обзор, рассчитанный для привязанного токена.</p></header>
     <section class="notice"><strong>Персональный обзор Owlbear</strong><span>Каждому игроку нужно добавить и включить расширение в Owlbear. Отправь им эту ссылку: <a href="${esc(playerInstallUrl)}" target="_blank" rel="noreferrer">${esc(playerInstallUrl)}</a></span><span>Свет и стены — нативные объекты Dynamic Fog; Owlbear сам привязывает их к токену и пересчитывает при движении и масштабировании.</span></section>
     <section class="section ambient-section"><div><strong>Fog of War для игроков</strong><p>Динамический обзор раскрывает залитый туман. Эта настройка действует на сцену для всей комнаты.</p></div><button id="enable-fog">Включить туман сцены</button></section>
+    <section class="section ambient-section"><div><strong>Вид мастера</strong><p>Показывает всю карту только у вас. Игроки продолжают видеть свои области через туман.</p></div><button id="toggle-gm-reveal">${roomState.gmReveal?.[gmPlayerId] ? "Вернуть туман мастеру" : "Показать всю карту мастеру"}</button></section>
     <section class="section ambient-section"><label>Освещение сцены<select id="ambient-select"><option value="bright" ${roomState.ambient === "bright" ? "selected" : ""}>Сцена освещена · обычное зрение</option><option value="dark" ${roomState.ambient === "dark" ? "selected" : ""}>Темнота · без тёмного зрения видны только источники света</option></select></label><button id="save-ambient">Сохранить освещение сцены</button></section>
     <section class="section"><div class="section-head"><div><h2>Токен и игрок</h2><p>Один игрок и один токен могут быть связаны только один раз.</p></div></div>
       <label>Игрок<select id="player-select"><option value="">Выбери игрока</option>${playerOptions}</select></label>
@@ -127,7 +134,7 @@ function render() {
       <p class="hint">Для готового Prop-фонаря можно задать имя <code>lantern</code> или <code>фонарь</code>; для факела — <code>torch</code> / <code>факел</code>; для свечи — <code>candle</code> / <code>свеча</code>. Эти имена автоматически задают профиль. Owlbear Dynamic Fog использует внешний радиус как предел открытия тумана.</p>
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
-    <section class="section"><div class="section-head"><div><h2>Стены и двери</h2><p>Один прямой участок — два щелчка по его концам.</p></div></div>
+    <section class="section"><div class="section-head"><div><h2>Стены и двери</h2><p>Один штрих мышью на каждый участок стены или двери.</p></div></div>
       <div class="two-fields"><button id="draw-wall">Нарисовать стену</button><button id="draw-door">Поставить дверь</button></div>
       <p class="hint">Выбери стену или дверь, затем зажми кнопку мыши и проведи по краю. Один штрих может включать повороты. Закрытая дверь блокирует обзор, открытая убирает преграду.</p>
       <div class="saved-list">${walls || `<div class="empty">Стены пока не заданы.</div>`}</div>
@@ -159,6 +166,13 @@ function render() {
     await OBR.scene.fog.setFilled(true);
     OBR.notification.show("Туман сцены включён. Источники зрения будут открывать его локально для игроков.");
   };
+  root.querySelector("#toggle-gm-reveal").onclick = async () => {
+    roomState.gmReveal ||= {};
+    roomState.gmReveal[gmPlayerId] = !roomState.gmReveal[gmPlayerId];
+    await persist();
+    await syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items);
+    OBR.notification.show(roomState.gmReveal[gmPlayerId] ? "Полная карта показана только мастеру." : "Локальный обзор мастера отключён.");
+  };
   root.querySelector("#save-light").onclick = async () => {
     const itemId = root.querySelector("#light-select").value;
     if (!itemId) return OBR.notification.show("Выбери объект карты.");
@@ -178,7 +192,7 @@ function render() {
     await OBR.tool.activateTool(`${EXTENSION_ID}/gm-tool`);
     await OBR.tool.activateMode(`${EXTENSION_ID}/gm-tool`, WALL_MODE_ID);
     await OBR.popover.close(`${EXTENSION_ID}/manager`);
-    OBR.notification.show(`Щёлкните по двум концам ${kind === "door" ? "проёма двери" : "стены"}.`);
+    OBR.notification.show(`Зажмите кнопку мыши и проведите одним штрихом по ${kind === "door" ? "дверному проёму" : "стене"}.`);
   };
   root.querySelector("#draw-wall").onclick = () => startWallDrawing("wall");
   root.querySelector("#draw-door").onclick = () => startWallDrawing("door");
