@@ -84,6 +84,7 @@ async function persist() {
 function render() {
   const tokens = characterTokens();
   const objects = lightObjects();
+  const playerInstallUrl = extensionUrl("./manifest.json").href;
   const playerOptions = players.map((player) => `<option value="${esc(player.id)}">${esc(playerLabel(player))}${player.color ? ` · ${esc(player.color)}` : ""}</option>`).join("");
   const tokenOptions = tokens.map((token) => `<option value="${esc(token.id)}">${esc(nameOf(token))}</option>`).join("");
   const objectOptions = objects.map((item) => `<option value="${esc(item.id)}">${esc(nameOf(item))} · ${esc(item.layer)}</option>`).join("");
@@ -102,7 +103,7 @@ function render() {
 
   root.innerHTML = `<main class="panel">
     <header><div class="eyebrow">OWLBEAR RODEO · ОТДЕЛЬНОЕ РАСШИРЕНИЕ</div><h1>Личный обзор <span class="version-tag">v${extensionVersion}</span></h1><p>Каждый игрок видит маску, рассчитанную для его токена.</p></header>
-    <section class="notice"><strong>Персональный обзор с линией видимости</strong><span>Обзор игрока следует за назначенным токеном. Проведите стены двумя щелчками по концам; они закрывают вид за собой. Дверь можно открывать и закрывать в этом списке.</span><span>Предпросмотр использует выбранный токен и работает без второго аккаунта.</span></section>
+    <section class="notice"><strong>Персональный обзор с линией видимости</strong><span>Каждому игроку нужно добавить и включить расширение в Owlbear. Отправь им эту ссылку: <a href="${esc(playerInstallUrl)}" target="_blank" rel="noreferrer">${esc(playerInstallUrl)}</a></span><span>Обзор следует за назначенным токеном. Стены проведи по концам отрезков; закрытая дверь блокирует вид за собой. Предпросмотр работает без второго аккаунта.</span></section>
     <section class="section ambient-section"><label>Освещение сцены<select id="ambient-select"><option value="bright" ${roomState.ambient === "bright" ? "selected" : ""}>Сцена освещена · обычное зрение</option><option value="dark" ${roomState.ambient === "dark" ? "selected" : ""}>Темнота · без тёмного зрения видны только источники света</option></select></label><button id="save-ambient">Сохранить освещение сцены</button></section>
     <section class="section"><div class="section-head"><div><h2>Токен и игрок</h2><p>Один игрок и один токен могут быть связаны только один раз.</p></div></div>
       <label>Игрок<select id="player-select"><option value="">Выбери игрока</option>${playerOptions}</select></label>

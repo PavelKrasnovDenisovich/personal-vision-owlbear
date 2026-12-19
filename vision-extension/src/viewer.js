@@ -83,7 +83,7 @@ function maskShader(circles, blind, walls = []) {
   const wallDeclarations = walls.map((_, index) => `uniform vec3 wallA${index}; uniform vec3 wallB${index};`).join("\n");
   const samples = circles.map((_, index) => {
     const wallChecks = walls.map((_, wallIndex) => `
-    vec2 ray${index}_${wallIndex} = coord - center${index}.xy;
+    vec2 ray${index}_${wallIndex} = viewCoord - center${index}.xy;
     vec2 segment${index}_${wallIndex} = wallB${wallIndex}.xy - wallA${wallIndex}.xy;
     vec2 offset${index}_${wallIndex} = wallA${wallIndex}.xy - center${index}.xy;
     float denominator${index}_${wallIndex} = ray${index}_${wallIndex}.x * segment${index}_${wallIndex}.y - ray${index}_${wallIndex}.y * segment${index}_${wallIndex}.x;
@@ -93,7 +93,7 @@ function maskShader(circles, blind, walls = []) {
       if (rayT${index}_${wallIndex} > 0.001 && rayT${index}_${wallIndex} < 0.999 && wallT${index}_${wallIndex} >= 0.0 && wallT${index}_${wallIndex} <= 1.0) blocked${index} = true;
     }`).join("");
     return `
-    float d${index} = distance(coord, center${index}.xy);
+    float d${index} = distance(viewCoord, center${index}.xy);
     float edge${index} = max(3.0, center${index}.z * 0.035);
     float fade${index} = 1.0 - smoothstep(center${index}.z - edge${index}, center${index}.z, d${index});
     bool blocked${index} = false;
@@ -117,10 +117,10 @@ uniform mat3 view;
 ${declarations}
 ${wallDeclarations}
 half4 main(float2 coord) {
-  // Sample the scene through Owlbear's viewport transform, but compare the
-  // already-screen-space OBR circle centers against this output pixel directly.
-  vec2 scenePoint = (vec3(coord, 1.0) * view).xy;
-  half4 sceneColor = scene.eval(scenePoint);
+  // Effect coordinates are local pixels; OBR source centers are in screen space.
+  // Convert the pixel through the current viewport so pan and zoom stay aligned.
+  vec2 viewCoord = (vec3(coord, 1.0) * view).xy;
+  half4 sceneColor = scene.eval(viewCoord);
   ${result}
 }`;
 }

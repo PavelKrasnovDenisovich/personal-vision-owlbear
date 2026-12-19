@@ -1,8 +1,8 @@
 {
   "name": "Личный обзор",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "manifest_version": 1,
-  "description": "Персональное зрение по токену, источникам света, стенам и дверям.",
+  "description": "Персональное зрение с выравниванием по карте, источниками света, стенами и дверями.",
   "icon": "/eye-icon-v3.svg",
   "author": "Codex",
   "background_url": "/background.html"
