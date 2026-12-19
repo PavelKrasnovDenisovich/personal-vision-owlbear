@@ -128,6 +128,7 @@ function renderRing(name) {
     number.classList.add("tile-number");
     number.setAttribute("x", label.x);
     number.setAttribute("y", label.y + diamondSize + (name === "inner" ? 13 : 11));
+    number.setAttribute("transform", `rotate(${-degrees} ${label.x} ${label.y})`);
     number.textContent = String(current.tiles[index]).padStart(2, "0");
     group.append(number);
 
