@@ -1,4 +1,4 @@
-import OBR, { buildCurve, MathM } from "@owlbear-rodeo/sdk";
+import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
@@ -10,7 +10,6 @@ const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
 const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
-const WALL_GUIDE_KEY = `${EXTENSION_ID}/wall-guide`;
 const root = document.querySelector("#app");
 const extensionUrl = (path) => {
   const url = new URL(path, location.href);
@@ -20,9 +19,7 @@ const extensionUrl = (path) => {
 let roomState = { assignments: {}, lights: {}, walls: {} };
 let players = [];
 let items = [];
-let wallGuideSignature = null;
 let gmPlayerId = null;
-let wallEditTimer = null;
 let visionResyncTimer = null;
 let fogFilled = false;
 
@@ -56,7 +53,6 @@ async function refresh() {
   fogFilled = currentFogFilled;
   players = party.filter((player) => player.role === "PLAYER");
   items = sceneItems;
-  await syncWallGuides();
   await syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items);
   clearTimeout(visionResyncTimer);
   visionResyncTimer = setTimeout(async () => {
@@ -67,65 +63,8 @@ async function refresh() {
   render();
 }
 
-async function syncWallGuides() {
-  const signature = JSON.stringify(Object.entries(roomState.walls || {}).map(([id, wall]) => [id, wall.kind, wall.open]));
-  if (signature === wallGuideSignature) return;
-  const localItems = await OBR.scene.local.getItems().catch(() => []);
-  const oldGuides = localItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY]);
-  if (oldGuides.length) await OBR.scene.local.deleteItems(oldGuides.map((item) => item.id)).catch(() => {});
-  const guides = Object.entries(roomState.walls || {}).map(([wallId, wall]) => {
-    const points = wall.points || [wall.start, wall.end];
-    return buildCurve()
-      .name(wall.kind === "door" ? `Дверь ${wall.open ? "(открыта)" : "(закрыта)"}` : "Стена обзора")
-      .points(points)
-      .fillOpacity(0)
-      .strokeColor(wall.kind === "door" ? (wall.open ? "#68d391" : "#e6a650") : "#d58acd")
-      .strokeOpacity(0.72)
-      .strokeWidth(3)
-      .strokeDash(wall.kind === "door" && wall.open ? [8, 6] : [])
-      .layer("DRAWING")
-      .locked(false)
-      .disableHit(false)
-      .metadata({ [WALL_GUIDE_KEY]: true, wallId })
-      .build();
-  });
-  if (guides.length) await OBR.scene.local.addItems(guides).catch((error) => console.warn("Не удалось показать линии стен мастеру", error));
-  wallGuideSignature = signature;
-}
-
-function syncEditedWallGuides(localItems) {
-  const edited = localItems.filter((item) => item.type === "CURVE" && item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft);
-  const changedWalls = new Map();
-  for (const guide of edited) {
-    const wallId = guide.metadata.wallId;
-    const wall = roomState.walls?.[wallId];
-    if (!wall || !Array.isArray(guide.points) || guide.points.length < 2) continue;
-    const worldPoints = guide.points.map((point) => MathM.decompose(MathM.multiply(MathM.fromItem(guide), MathM.fromPosition(point))).position);
-    const previous = wall.points || [wall.start, wall.end];
-    if (previous.length !== worldPoints.length || worldPoints.some((point, index) => Math.hypot(point.x - previous[index].x, point.y - previous[index].y) > 0.5)) changedWalls.set(wallId, worldPoints);
-  }
-  if (!changedWalls.size) return;
-  clearTimeout(wallEditTimer);
-  wallEditTimer = setTimeout(async () => {
-    try {
-      const metadata = await OBR.scene.getMetadata();
-      const state = metadata[STATE_KEY] || { assignments: {}, lights: {}, walls: {} };
-      state.walls ||= {};
-      for (const [wallId, points] of changedWalls) {
-        if (state.walls[wallId]) state.walls[wallId].points = points;
-      }
-      await OBR.scene.setMetadata({ [STATE_KEY]: state });
-      roomState = state;
-      await syncNativeVision({ [STATE_KEY]: state }, gmPlayerId, items);
-    } catch (error) {
-      console.warn("Не удалось сохранить положение стены", error);
-    }
-  }, 120);
-}
-
 async function persist() {
   await OBR.scene.setMetadata({ [STATE_KEY]: roomState });
-  await syncWallGuides();
   render();
   OBR.notification.show("Настройки зрения сохранены для этой сцены.");
 }
@@ -305,7 +244,6 @@ OBR.onReady(async () => {
   await refresh();
   OBR.scene.items.onChange(refresh);
   OBR.party.onChange(refresh);
-  OBR.scene.local.onChange(syncEditedWallGuides);
   OBR.scene.fog.onChange((fog) => { fogFilled = fog.filled; render(); });
   OBR.scene.onMetadataChange(refresh);
 });

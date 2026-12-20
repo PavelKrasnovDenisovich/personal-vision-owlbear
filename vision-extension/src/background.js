@@ -1,4 +1,4 @@
-import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve, MathM } from "@owlbear-rodeo/sdk";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
 
@@ -12,11 +12,89 @@ const LIGHT_GHOST_KEY = `${EXTENSION_ID}/light-ghost`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
 const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
+const WALL_GUIDE_KEY = `${EXTENSION_ID}/wall-guide`;
 const extensionUrl = (path) => {
   const url = new URL(path, location.href);
   url.searchParams.set("v", extensionVersion);
   return url;
 };
+let syncingWallGuides = false;
+let wallGuideEditTimer = null;
+
+function buildWallGuide(wallId, wall) {
+  const points = wall.points || [wall.start, wall.end];
+  return buildCurve()
+    .name(wall.kind === "door" ? `Дверь ${wall.open ? "(открыта)" : "(закрыта)"}` : "Стена обзора")
+    .points(points)
+    .fillOpacity(0)
+    .strokeColor(wall.kind === "door" ? (wall.open ? "#68d391" : "#e6a650") : "#d58acd")
+    .strokeOpacity(0.82)
+    .strokeWidth(4)
+    .strokeDash(wall.kind === "door" && wall.open ? [8, 6] : [])
+    .layer("DRAWING")
+    .locked(false)
+    .disableHit(false)
+    .metadata({ [WALL_GUIDE_KEY]: true, wallId })
+    .build();
+}
+
+async function syncWallGuides(metadata) {
+  if (syncingWallGuides) return;
+  syncingWallGuides = true;
+  try {
+    const state = metadata?.[STATE_KEY] || {};
+    const walls = state.walls || {};
+    const localItems = await OBR.scene.local.getItems();
+    const guides = localItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft);
+    const byWallId = new Map();
+    for (const item of guides) {
+      const wallId = item.metadata.wallId;
+      if (!walls[wallId] || item.type !== "CURVE" || byWallId.has(wallId)) {
+        await OBR.scene.local.deleteItems([item.id]);
+        continue;
+      }
+      byWallId.set(wallId, item);
+    }
+    const add = [];
+    for (const [wallId, wall] of Object.entries(walls)) {
+      const current = byWallId.get(wallId);
+      if (!current) add.push(buildWallGuide(wallId, wall));
+      else {
+        const name = wall.kind === "door" ? `Дверь ${wall.open ? "(открыта)" : "(закрыта)"}` : "Стена обзора";
+        const strokeColor = wall.kind === "door" ? (wall.open ? "#68d391" : "#e6a650") : "#d58acd";
+        const strokeDash = wall.kind === "door" && wall.open ? [8, 6] : [];
+        if (current.name !== name || current.style?.strokeColor !== strokeColor || JSON.stringify(current.style?.strokeDash) !== JSON.stringify(strokeDash)) {
+          await OBR.scene.local.updateItems([current.id], (items) => {
+            items[0].name = name;
+            items[0].style.strokeColor = strokeColor;
+            items[0].style.strokeDash = strokeDash;
+          });
+        }
+      }
+    }
+    if (add.length) await OBR.scene.local.addItems(add);
+  } finally {
+    syncingWallGuides = false;
+  }
+}
+
+async function saveEditedWallGuides() {
+  const [metadata, localItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.local.getItems()]);
+  const state = metadata[STATE_KEY];
+  if (!state?.walls) return;
+  let changed = false;
+  for (const guide of localItems.filter((item) => item.type === "CURVE" && item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft)) {
+    const wall = state.walls[guide.metadata.wallId];
+    if (!wall || guide.points?.length < 2) continue;
+    const points = guide.points.map((point) => MathM.decompose(MathM.multiply(MathM.fromItem(guide), MathM.fromPosition(point))).position);
+    const previous = wall.points || [wall.start, wall.end];
+    if (previous.length !== points.length || points.some((point, index) => Math.hypot(point.x - previous[index].x, point.y - previous[index].y) > 0.5)) {
+      wall.points = points;
+      changed = true;
+    }
+  }
+  if (changed) await OBR.scene.setMetadata({ [STATE_KEY]: state });
+}
 async function clearLocalMask() {
   const localItems = await OBR.scene.local.getItems().catch(() => []);
   const maskIds = localItems.filter((item) => item.metadata?.[MASK_EFFECT_KEY]).map((item) => item.id);
@@ -125,6 +203,7 @@ OBR.onReady(async () => {
         };
         if (draftId) await OBR.scene.local.deleteItems([draftId]).catch(() => {});
         await OBR.scene.setMetadata({ [STATE_KEY]: state });
+        await syncWallGuides(await OBR.scene.getMetadata());
         OBR.notification.show(kind === "door" ? "Закрытая дверь добавлена. Управляйте ей из панели расширения." : "Стена добавлена.");
       },
       onToolDragCancel() {
@@ -133,6 +212,15 @@ OBR.onReady(async () => {
         draftWallId = null;
         lastScreenPoint = null;
       },
+    });
+    await syncWallGuides(await OBR.scene.getMetadata());
+    OBR.scene.onMetadataChange(syncWallGuides);
+    OBR.scene.local.onChange(() => {
+      if (syncingWallGuides) return;
+      clearTimeout(wallGuideEditTimer);
+      wallGuideEditTimer = setTimeout(() => {
+        saveEditedWallGuides().catch((error) => console.warn("Не удалось сохранить редактирование стены", error));
+      }, 120);
     });
     OBR.scene.items.onChange(async (sceneItems) => {
       try {
