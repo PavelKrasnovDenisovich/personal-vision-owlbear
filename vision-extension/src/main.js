@@ -6,6 +6,7 @@ import { showSoundMarker } from "./sound.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
+const SOUND_CHANNEL = `${EXTENSION_ID}/sound-event`;
 const LIGHT_MARKER_KEY = `${EXTENSION_ID}/light-marker`;
 const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
@@ -54,14 +55,14 @@ async function refresh() {
   fogFilled = currentFogFilled;
   players = party.filter((player) => player.role === "PLAYER");
   items = sceneItems;
-  await syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items);
+  render();
+  syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items).catch((error) => console.warn("Не удалось обновить зрение", error));
   clearTimeout(visionResyncTimer);
   visionResyncTimer = setTimeout(async () => {
     if (!(await OBR.scene.isReady())) return;
     const [latestMetadata, latestItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.items.getItems()]);
     await syncNativeVision(latestMetadata, gmPlayerId, latestItems).catch((error) => console.warn("Повторная синхронизация обзора не прошла", error));
   }, 250);
-  render();
 }
 
 async function persist() {
@@ -175,7 +176,7 @@ function render() {
     const sourceId = root.querySelector("#sound-source").value;
     const source = tokens.find((item) => item.id === sourceId);
     if (!source) return OBR.notification.show("Выбери токен, который издаёт звук.");
-    roomState.soundEvent = {
+    const soundEvent = {
       id: crypto.randomUUID(),
       sourceId,
       sourceName: nameOf(source),
@@ -184,9 +185,9 @@ function render() {
       createdAt: Date.now(),
       durationMs: 6500,
     };
-    await persist();
-    const soundRadius = roomState.soundEvent.radiusCells * (Number(await OBR.scene.grid.getDpi()) || 70);
-    await showSoundMarker(source.position, soundRadius, roomState.soundEvent.durationMs, false);
+    await OBR.broadcast.sendMessage(SOUND_CHANNEL, soundEvent, { destination: "REMOTE" });
+    const soundRadius = soundEvent.radiusCells * (Number(await OBR.scene.grid.getDpi()) || 70);
+    await showSoundMarker(source.position, soundRadius, soundEvent.durationMs, false);
     OBR.notification.show("Сигнал отправлен; мастерский значок показан для проверки.");
   };
   root.querySelector("#light-preset").onchange = (event) => {

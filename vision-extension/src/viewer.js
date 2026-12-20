@@ -39,7 +39,15 @@ OBR.onReady(async () => {
     const sceneItems = await OBR.scene.items.getItems();
     const state = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
     if (previewAssignment && params.get("previewAmbient")) state.ambient = params.get("previewAmbient");
-    await syncNativeVision(state, effectivePlayerId, sceneItems, previewAssignment, true);
+    await syncNativeVision(state, effectivePlayerId, sceneItems, previewAssignment, true).catch((error) => {
+      console.warn("Не удалось обновить предпросмотр зрения; попробую ещё раз при следующем изменении сцены", error);
+    });
+  };
+
+  let syncTimer = null;
+  const scheduleSync = (incoming) => {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => sync(incoming), 80);
   };
 
   const clearPreview = async () => {
@@ -73,8 +81,8 @@ OBR.onReady(async () => {
     }, { once: true });
   }
 
-  await sync();
-  OBR.scene.onMetadataChange(sync);
-  OBR.scene.items.onChange(() => sync());
-  OBR.scene.onReadyChange((ready) => { if (ready) sync(); });
+  OBR.scene.onMetadataChange(scheduleSync);
+  OBR.scene.items.onChange(() => scheduleSync());
+  OBR.scene.onReadyChange((ready) => { if (ready) scheduleSync(); });
+  scheduleSync();
 });

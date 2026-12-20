@@ -14,6 +14,7 @@ const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
 const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const WALL_GUIDE_KEY = `${EXTENSION_ID}/wall-guide`;
+const SOUND_CHANNEL = `${EXTENSION_ID}/sound-event`;
 const extensionUrl = (path) => {
   const url = new URL(path, location.href);
   url.searchParams.set("v", extensionVersion);
@@ -47,13 +48,15 @@ async function syncWallGuides(metadata) {
   try {
     const state = metadata?.[STATE_KEY] || {};
     const walls = state.walls || {};
-    const localItems = await OBR.scene.local.getItems();
-    const guides = localItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft);
+    const [sceneItems, localItems] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.local.getItems()]);
+    const oldLocalGuides = localItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY]);
+    if (oldLocalGuides.length) await OBR.scene.local.deleteItems(oldLocalGuides.map((item) => item.id));
+    const guides = sceneItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft);
     const byWallId = new Map();
     for (const item of guides) {
       const wallId = item.metadata.wallId;
       if (!walls[wallId] || item.type !== "CURVE" || byWallId.has(wallId)) {
-        await OBR.scene.local.deleteItems([item.id]);
+        await OBR.scene.items.deleteItems([item.id]);
         continue;
       }
       byWallId.set(wallId, item);
@@ -67,7 +70,7 @@ async function syncWallGuides(metadata) {
         const strokeColor = wall.kind === "door" ? (wall.open ? "#68d391" : "#e6a650") : "#d58acd";
         const strokeDash = wall.kind === "door" && wall.open ? [8, 6] : [];
         if (current.name !== name || current.style?.strokeColor !== strokeColor || JSON.stringify(current.style?.strokeDash) !== JSON.stringify(strokeDash)) {
-          await OBR.scene.local.updateItems([current.id], (items) => {
+          await OBR.scene.items.updateItems([current.id], (items) => {
             items[0].name = name;
             items[0].style.strokeColor = strokeColor;
             items[0].style.strokeDash = strokeDash;
@@ -75,19 +78,21 @@ async function syncWallGuides(metadata) {
         }
       }
     }
-    if (add.length) await OBR.scene.local.addItems(add);
+    if (add.length) await OBR.scene.items.addItems(add);
   } finally {
     syncingWallGuides = false;
   }
 }
 
-async function saveEditedWallGuides() {
+async function saveEditedWallGuides(gmPlayerId, sceneItems) {
   if (!(await OBR.scene.isReady())) return;
-  const [metadata, localItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.local.getItems()]);
+  if (syncingWallGuides) return;
+  const metadata = await OBR.scene.getMetadata();
   const state = metadata[STATE_KEY];
   if (!state?.walls) return;
   let changed = false;
-  for (const guide of localItems.filter((item) => item.type === "CURVE" && item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft)) {
+  const editedGuides = [];
+  for (const guide of sceneItems.filter((item) => item.type === "CURVE" && item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft && item.lastModifiedUserId === gmPlayerId)) {
     const wall = state.walls[guide.metadata.wallId];
     if (!wall || guide.points?.length < 2) continue;
     const points = guide.points.map((point) => MathM.decompose(MathM.multiply(MathM.fromItem(guide), MathM.fromPosition(point))).position);
@@ -95,9 +100,23 @@ async function saveEditedWallGuides() {
     if (previous.length !== points.length || points.some((point, index) => Math.hypot(point.x - previous[index].x, point.y - previous[index].y) > 0.5)) {
       wall.points = points;
       changed = true;
+      editedGuides.push({ id: guide.id, points });
     }
   }
   if (changed) {
+    syncingWallGuides = true;
+    try {
+      for (const edited of editedGuides) {
+        await OBR.scene.items.updateItems([edited.id], (items) => {
+          items[0].points = edited.points;
+          items[0].position = { x: 0, y: 0 };
+          items[0].rotation = 0;
+          items[0].scale = { x: 1, y: 1 };
+        });
+      }
+    } finally {
+      syncingWallGuides = false;
+    }
     await OBR.scene.setMetadata({ [STATE_KEY]: state });
     const [playerId, sceneItems] = await Promise.all([OBR.player.getId(), OBR.scene.items.getItems()]);
     await syncNativeVision({ [STATE_KEY]: state }, playerId, sceneItems);
@@ -109,8 +128,7 @@ async function clearLocalMask() {
   if (maskIds.length) await OBR.scene.local.deleteItems(maskIds).catch(() => {});
 }
 
-async function showSoundEvent(state, playerId, sceneItems) {
-  const event = state.soundEvent;
+async function showSoundEvent(event, state, playerId, sceneItems) {
   if (!event?.id || event.id === lastSoundEventId) return;
   lastSoundEventId = event.id;
   const durationMs = Math.max(1000, Math.min(10000, Number(event.durationMs) || 6500));
@@ -250,11 +268,11 @@ OBR.onReady(async () => {
       const sceneItems = await OBR.scene.items.getItems();
       await syncNativeVision(metadata, playerId, sceneItems);
     });
-    OBR.scene.local.onChange(() => {
+    OBR.scene.items.onChange((sceneItems) => {
       if (syncingWallGuides) return;
       clearTimeout(wallGuideEditTimer);
       wallGuideEditTimer = setTimeout(() => {
-        saveEditedWallGuides().catch((error) => console.warn("Не удалось сохранить редактирование стены", error));
+        saveEditedWallGuides(playerId, sceneItems).catch((error) => console.warn("Не удалось сохранить редактирование стены", error));
       }, 120);
     });
     OBR.scene.items.onChange(async (sceneItems) => {
@@ -285,9 +303,17 @@ OBR.onReady(async () => {
     const metadata = incoming || await OBR.scene.getMetadata();
     const sceneItems = await OBR.scene.items.getItems();
     await clearLocalMask();
-    await syncNativeVision(metadata, playerId, sceneItems);
-    await showSoundEvent(metadata[STATE_KEY] || {}, playerId, sceneItems).catch((error) => console.warn("Не удалось показать звуковой сигнал", error));
+    await syncNativeVision(metadata, playerId, sceneItems).catch((error) => console.warn("Не удалось обновить зрение", error));
   };
+
+  OBR.broadcast.onMessage(SOUND_CHANNEL, async ({ data }) => {
+    try {
+      const [metadata, sceneItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.items.getItems()]);
+      await showSoundEvent(data, metadata[STATE_KEY] || {}, playerId, sceneItems);
+    } catch (error) {
+      console.warn("Не удалось показать звуковой сигнал", error);
+    }
+  });
 
   OBR.scene.onReadyChange((ready) => { if (ready) readState(); });
   OBR.scene.onMetadataChange(readState);
