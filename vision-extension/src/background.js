@@ -1,4 +1,4 @@
-import OBR from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
 
@@ -27,8 +27,22 @@ OBR.onReady(async () => {
   const role = await OBR.player.getRole();
   const playerId = await OBR.player.getId();
   if (role === "GM") {
-    let wallScreenPoints = [];
+    let wallPoints = [];
     let lastScreenPoint = null;
+    let draftWallId = null;
+    const makeDraft = (points, kind, id = crypto.randomUUID()) => buildCurve()
+      .id(id)
+      .name(kind === "door" ? "Дверь · рисование" : "Стена · рисование")
+      .points(points.length > 1 ? points : [points[0], points[0]])
+      .fillOpacity(0)
+      .strokeColor(kind === "door" ? "#e6a650" : "#d58acd")
+      .strokeOpacity(0.9)
+      .strokeWidth(4)
+      .layer("DRAWING")
+      .locked(true)
+      .disableHit(true)
+      .metadata({ [EXTENSION_ID + "/wall-guide"]: true, draft: true })
+      .build();
     await OBR.modal.close(MODAL_ID).catch(() => {});
     await clearLocalMask();
     const localItems = await OBR.scene.local.getItems().catch(() => []);
@@ -65,27 +79,35 @@ OBR.onReady(async () => {
       }],
       cursors: [{ cursor: "crosshair", filter: { roles: ["GM"] } }],
       async onToolDragStart(context, event) {
-        wallScreenPoints = [event.pointerPosition];
+        wallPoints = [event.pointerPosition];
+        const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
+        const draft = makeDraft(wallPoints, kind);
+        draftWallId = draft.id;
+        await OBR.scene.local.addItems([draft]);
         lastScreenPoint = event.pointerPosition;
       },
       async onToolDragMove(_, event) {
-        if (!wallScreenPoints.length || !lastScreenPoint || wallScreenPoints.length >= 300) return;
+        if (!wallPoints.length || !lastScreenPoint || wallPoints.length >= 300) return;
         const screenDistance = Math.hypot(event.pointerPosition.x - lastScreenPoint.x, event.pointerPosition.y - lastScreenPoint.y);
-        if (screenDistance < 4) return;
-        wallScreenPoints.push(event.pointerPosition);
+        if (screenDistance < 5) return;
+        wallPoints.push(event.pointerPosition);
         lastScreenPoint = event.pointerPosition;
+        const kind = _.metadata?.[WALL_KIND_KEY] || "wall";
+        const next = makeDraft(wallPoints, kind, draftWallId);
+        await OBR.scene.local.updateItems([draftWallId], (items) => Object.assign(items[0], next));
       },
       async onToolDragEnd(context, event) {
-        if (!wallScreenPoints.length) return;
+        if (!wallPoints.length) return;
         const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
-        const previous = wallScreenPoints[wallScreenPoints.length - 1];
-        if (Math.hypot(event.pointerPosition.x - previous.x, event.pointerPosition.y - previous.y) > 1 && wallScreenPoints.length < 300) wallScreenPoints.push(event.pointerPosition);
-        const wallPoints = [];
-        for (const point of wallScreenPoints) wallPoints.push(await OBR.viewport.inverseTransformPoint(point));
+        const previous = wallPoints[wallPoints.length - 1];
+        if (Math.hypot(event.pointerPosition.x - previous.x, event.pointerPosition.y - previous.y) > 1 && wallPoints.length < 300) wallPoints.push(event.pointerPosition);
         const compactPoints = wallPoints.filter((point, index) => index === 0 || index === wallPoints.length - 1 || Math.hypot(point.x - wallPoints[index - 1].x, point.y - wallPoints[index - 1].y) >= 5);
-        wallScreenPoints = [];
+        const draftId = draftWallId;
+        wallPoints = [];
+        draftWallId = null;
         lastScreenPoint = null;
         if (compactPoints.length < 2 || Math.hypot(compactPoints.at(-1).x - compactPoints[0].x, compactPoints.at(-1).y - compactPoints[0].y) < 3) {
+          if (draftId) await OBR.scene.local.deleteItems([draftId]).catch(() => {});
           OBR.notification.show("Штрих слишком короткий — проведите линию чуть длиннее.");
           return;
         }
@@ -101,11 +123,14 @@ OBR.onReady(async () => {
           open: false,
           points: compactPoints,
         };
+        if (draftId) await OBR.scene.local.deleteItems([draftId]).catch(() => {});
         await OBR.scene.setMetadata({ [STATE_KEY]: state });
         OBR.notification.show(kind === "door" ? "Закрытая дверь добавлена. Управляйте ей из панели расширения." : "Стена добавлена.");
       },
       onToolDragCancel() {
-        wallScreenPoints = [];
+        wallPoints = [];
+        if (draftWallId) OBR.scene.local.deleteItems([draftWallId]).catch(() => {});
+        draftWallId = null;
         lastScreenPoint = null;
       },
     });
