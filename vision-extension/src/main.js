@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
+import { showSoundMarker } from "./sound.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -114,6 +115,12 @@ function render() {
       <p class="hint">Для готового Prop-фонаря можно задать имя <code>lantern</code> или <code>фонарь</code>; для факела — <code>torch</code> / <code>факел</code>; для свечи — <code>candle</code> / <code>свеча</code>. Эти имена автоматически задают профиль. Owlbear Dynamic Fog использует внешний радиус как предел открытия тумана.</p>
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
+    <section class="section"><div class="section-head"><div><h2>Звуковой сигнал</h2><p>Игроки в радиусе услышат сигнал, даже если стену нельзя увидеть.</p></div></div>
+      <label>Кто издаёт звук<select id="sound-source"><option value="">Выбери токен существа</option>${tokenOptions}</select></label>
+      <label>Радиус слышимости, клетки<input id="sound-radius" type="number" min="1" max="200" value="8"></label>
+      <button class="primary" id="emit-sound">Издать звук</button>
+      <p class="hint">В пределах радиуса у игрока появится значок и круг звука. Стены пока не уменьшают слышимость.</p>
+    </section>
     <section class="section"><div class="section-head"><div><h2>Стены и двери</h2><p>Один штрих мышью на каждый участок стены или двери.</p></div></div>
       <div class="two-fields"><button id="draw-wall">Нарисовать стену</button><button id="draw-door">Поставить дверь</button></div>
       <p class="hint">Выбери стену или дверь, затем зажми кнопку мыши и проведи по краю. Один штрих может включать повороты. Закрытая дверь блокирует обзор, открытая убирает преграду.</p>
@@ -163,6 +170,24 @@ function render() {
     const preset = LIGHT_PRESETS[presetId];
     roomState.lights[itemId] = { name: nameOf(item), brightCells: 0, dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
     await persist();
+  };
+  root.querySelector("#emit-sound").onclick = async () => {
+    const sourceId = root.querySelector("#sound-source").value;
+    const source = tokens.find((item) => item.id === sourceId);
+    if (!source) return OBR.notification.show("Выбери токен, который издаёт звук.");
+    roomState.soundEvent = {
+      id: crypto.randomUUID(),
+      sourceId,
+      sourceName: nameOf(source),
+      position: source.position,
+      radiusCells: Math.max(1, clamp(root.querySelector("#sound-radius").value)),
+      createdAt: Date.now(),
+      durationMs: 6500,
+    };
+    await persist();
+    const soundRadius = roomState.soundEvent.radiusCells * (Number(await OBR.scene.grid.getDpi()) || 70);
+    await showSoundMarker(source.position, soundRadius, roomState.soundEvent.durationMs, false);
+    OBR.notification.show("Сигнал отправлен; мастерский значок показан для проверки.");
   };
   root.querySelector("#light-preset").onchange = (event) => {
     const preset = LIGHT_PRESETS[event.target.value];

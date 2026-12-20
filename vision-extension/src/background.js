@@ -1,6 +1,7 @@
 import OBR, { buildCurve, MathM } from "@owlbear-rodeo/sdk";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
+import { clearLocalSoundMarkers, showSoundMarker } from "./sound.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -20,6 +21,7 @@ const extensionUrl = (path) => {
 };
 let syncingWallGuides = false;
 let wallGuideEditTimer = null;
+let lastSoundEventId = null;
 
 function buildWallGuide(wallId, wall) {
   const points = wall.points || [wall.start, wall.end];
@@ -39,6 +41,7 @@ function buildWallGuide(wallId, wall) {
 }
 
 async function syncWallGuides(metadata) {
+  if (!(await OBR.scene.isReady())) return;
   if (syncingWallGuides) return;
   syncingWallGuides = true;
   try {
@@ -79,6 +82,7 @@ async function syncWallGuides(metadata) {
 }
 
 async function saveEditedWallGuides() {
+  if (!(await OBR.scene.isReady())) return;
   const [metadata, localItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.local.getItems()]);
   const state = metadata[STATE_KEY];
   if (!state?.walls) return;
@@ -93,12 +97,33 @@ async function saveEditedWallGuides() {
       changed = true;
     }
   }
-  if (changed) await OBR.scene.setMetadata({ [STATE_KEY]: state });
+  if (changed) {
+    await OBR.scene.setMetadata({ [STATE_KEY]: state });
+    const [playerId, sceneItems] = await Promise.all([OBR.player.getId(), OBR.scene.items.getItems()]);
+    await syncNativeVision({ [STATE_KEY]: state }, playerId, sceneItems);
+  }
 }
 async function clearLocalMask() {
   const localItems = await OBR.scene.local.getItems().catch(() => []);
   const maskIds = localItems.filter((item) => item.metadata?.[MASK_EFFECT_KEY]).map((item) => item.id);
   if (maskIds.length) await OBR.scene.local.deleteItems(maskIds).catch(() => {});
+}
+
+async function showSoundEvent(state, playerId, sceneItems) {
+  const event = state.soundEvent;
+  if (!event?.id || event.id === lastSoundEventId) return;
+  lastSoundEventId = event.id;
+  const durationMs = Math.max(1000, Math.min(10000, Number(event.durationMs) || 6500));
+  if (Date.now() - Number(event.createdAt) > durationMs) return;
+  const assignment = Object.values(state.assignments || {}).find((entry) => entry.playerId === playerId);
+  const source = sceneItems.find((item) => item.id === event.sourceId);
+  const listenerToken = assignment && sceneItems.find((item) => item.id === assignment.tokenId);
+  if (!source || !listenerToken) return;
+  const radius = Math.max(1, Number(event.radiusCells) || 0) * (Number(await OBR.scene.grid.getDpi()) || 70);
+  const sourcePosition = event.position || source.position;
+  if (Math.hypot(listenerToken.position.x - sourcePosition.x, listenerToken.position.y - sourcePosition.y) > radius) return;
+
+  await showSoundMarker(sourcePosition, radius, durationMs);
 }
 
 OBR.onReady(async () => {
@@ -122,7 +147,9 @@ OBR.onReady(async () => {
       .metadata({ [EXTENSION_ID + "/wall-guide"]: true, draft: true })
       .build();
     await OBR.modal.close(MODAL_ID).catch(() => {});
+    await OBR.modal.close(PREVIEW_MODAL_ID).catch(() => {});
     await clearLocalMask();
+    await clearLocalSoundMarkers();
     const localItems = await OBR.scene.local.getItems().catch(() => []);
     const ghostIds = localItems.filter((item) => item.metadata?.[LIGHT_GHOST_KEY]).map((item) => item.id);
     if (ghostIds.length) await OBR.scene.local.deleteItems(ghostIds).catch(() => {});
@@ -148,6 +175,7 @@ OBR.onReady(async () => {
         return true;
       },
     });
+    await OBR.tool.setMetadata(TOOL_ID, { [PREVIEW_ACTIVE_KEY]: false }).catch(() => {});
     await OBR.tool.createMode({
       id: WALL_MODE_ID,
       icons: [{
@@ -215,6 +243,13 @@ OBR.onReady(async () => {
     });
     await syncWallGuides(await OBR.scene.getMetadata());
     OBR.scene.onMetadataChange(syncWallGuides);
+    OBR.scene.onReadyChange(async (ready) => {
+      if (!ready) return;
+      const metadata = await OBR.scene.getMetadata();
+      await syncWallGuides(metadata);
+      const sceneItems = await OBR.scene.items.getItems();
+      await syncNativeVision(metadata, playerId, sceneItems);
+    });
     OBR.scene.local.onChange(() => {
       if (syncingWallGuides) return;
       clearTimeout(wallGuideEditTimer);
@@ -251,10 +286,12 @@ OBR.onReady(async () => {
     const sceneItems = await OBR.scene.items.getItems();
     await clearLocalMask();
     await syncNativeVision(metadata, playerId, sceneItems);
+    await showSoundEvent(metadata[STATE_KEY] || {}, playerId, sceneItems).catch((error) => console.warn("Не удалось показать звуковой сигнал", error));
   };
 
   OBR.scene.onReadyChange((ready) => { if (ready) readState(); });
   OBR.scene.onMetadataChange(readState);
   OBR.scene.items.onChange(() => readState());
+  await clearLocalSoundMarkers();
   await readState();
 });
