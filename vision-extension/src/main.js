@@ -1,15 +1,14 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { version as extensionVersion } from "../package.json";
-import { syncNativeVision } from "./native-vision.js";
-import { showSoundMarker } from "./sound.js";
+import { SOUNDS } from "./sound.js";
+import { isPortal } from "./geometry.js";
+import { wallStyle } from "./overlays.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
-const SOUND_CHANNEL = `${EXTENSION_ID}/sound-event`;
+const command = (action, data = {}) => OBR.broadcast.sendMessage(`${EXTENSION_ID}/command`, { action, ...data }, { destination: "LOCAL" });
 const LIGHT_MARKER_KEY = `${EXTENSION_ID}/light-marker`;
-const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
-const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
 const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const root = document.querySelector("#app");
@@ -22,7 +21,8 @@ let roomState = { assignments: {}, lights: {}, walls: {} };
 let players = [];
 let items = [];
 let gmPlayerId = null;
-let visionResyncTimer = null;
+let sounds = {};
+let revision = 0;
 let fogFilled = false;
 
 const LIGHT_PRESETS = {
@@ -38,6 +38,7 @@ const characterTokens = () => items.filter((item) => item.layer === "CHARACTER" 
 const lightObjects = () => items.filter((item) => item.type === "IMAGE" && ["CHARACTER", "PROP", "ATTACHMENT"].includes(item.layer) && !item.metadata?.[LIGHT_MARKER_KEY]);
 
 async function refresh() {
+  const request = ++revision;
   const [metadata, party, sceneItems, currentPlayerId, currentFogFilled] = await Promise.all([
     OBR.scene.getMetadata(),
     OBR.party.getPlayers(),
@@ -45,6 +46,8 @@ async function refresh() {
     OBR.player.getId(),
     OBR.scene.fog.getFilled(),
   ]);
+  if (request !== revision) return;
+  sounds = metadata[SOUNDS] || {};
   roomState = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
   roomState.ambient ||= "bright";
   roomState.assignments ||= {};
@@ -56,22 +59,14 @@ async function refresh() {
   players = party.filter((player) => player.role === "PLAYER");
   items = sceneItems;
   render();
-  syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items).catch((error) => console.warn("Не удалось обновить зрение", error));
-  clearTimeout(visionResyncTimer);
-  visionResyncTimer = setTimeout(async () => {
-    if (!(await OBR.scene.isReady())) return;
-    const [latestMetadata, latestItems] = await Promise.all([OBR.scene.getMetadata(), OBR.scene.items.getItems()]);
-    await syncNativeVision(latestMetadata, gmPlayerId, latestItems).catch((error) => console.warn("Повторная синхронизация обзора не прошла", error));
-  }, 250);
 }
 
-async function persist() {
-  await OBR.scene.setMetadata({ [STATE_KEY]: roomState });
-  render();
-  OBR.notification.show("Настройки зрения сохранены для этой сцены.");
+function persist(field, id, value) {
+  return command("save", { field, id, value });
 }
 
 function render() {
+  const previous = [...root.querySelectorAll("input,select")].map(el => [el.id, el.value]);
   const tokens = characterTokens();
   const objects = lightObjects();
   const playerInstallUrl = extensionUrl("./manifest.json").href;
@@ -81,14 +76,19 @@ function render() {
   const assignments = Object.entries(roomState.assignments).map(([tokenId, entry]) => {
     const token = tokens.find((item) => item.id === tokenId);
     const player = players.find((item) => item.id === entry.playerId);
-    return `<article class="saved-row"><div class="row-title"><strong>${esc(token?.name || entry.tokenName || "Удалённый токен")}</strong><span>${esc(player ? playerLabel(player) : entry.playerName || "Игрок не в комнате")}</span></div><div class="row-meta">${entry.mode === "blind" ? "Ослеплён" : `Обычное зрение: ${Number(entry.brightCells ?? 12)} кл. · Тёмное зрение: ${Number(entry.darkvisionCells) || 0} кл.`}</div><div class="row-buttons"><button data-preview-assignment="${esc(tokenId)}">Проверить на себе</button><button data-edit-assignment="${esc(tokenId)}">Изменить</button><button class="danger" data-remove-assignment="${esc(tokenId)}">Отвязать</button></div></article>`;
+    return `<article class="saved-row"><div class="row-title"><strong>${esc(token?.name || entry.tokenName || "Удалённый токен")}</strong><span>${esc(player ? playerLabel(player) : entry.playerName || "Игрок не в комнате")}</span></div><div class="row-meta">${entry.mode === "blind" ? "Ослеплён" : `Обычное зрение: ${Number(entry.brightCells ?? 12)} кл. · Тёмное зрение: ${Number(entry.darkvisionCells) || 0} кл.`}</div><div class="row-buttons"><button data-quick="${esc(tokenId)}">Обзор · 5 с</button><button data-preview-assignment="${esc(tokenId)}">Проверить на себе</button><button data-edit-assignment="${esc(tokenId)}">Изменить</button><button class="danger" data-remove-assignment="${esc(tokenId)}">Отвязать</button></div></article>`;
   }).join("");
   const lights = Object.entries(roomState.lights).map(([itemId, entry]) => {
     const item = objects.find((candidate) => candidate.id === itemId);
     return `<article class="saved-row"><div class="row-title"><strong>💡 ${esc(item?.name || entry.name || "Удалённый источник")}</strong><span>${entry.marker ? "Источник на карте" : "Источник света"}</span></div><div class="row-meta">${entry.presetName ? `${esc(entry.presetName)} · ` : ""}Радиус: ${Math.max(Number(entry.dimCells) || 0, Number(entry.brightCells) || 0)} кл.</div><div class="row-buttons"><button data-edit-light="${esc(itemId)}">Изменить</button><button class="danger" data-remove-light="${esc(itemId)}">Убрать</button></div></article>`;
   }).join("");
   const walls = Object.entries(roomState.walls).map(([wallId, wall]) =>
-    `<article class="saved-row"><div class="row-title"><strong>${wall.kind === "door" ? "🚪" : "🧱"} ${esc(wall.name || (wall.kind === "door" ? "Дверь" : "Стена"))}</strong><span>${wall.kind === "door" ? (wall.open ? "Открыта" : "Закрыта") : "Блокирует обзор"}</span></div><div class="row-buttons">${wall.kind === "door" ? `<button data-toggle-door="${esc(wallId)}">${wall.open ? "Закрыть" : "Открыть"}</button>` : ""}<button class="danger" data-remove-wall="${esc(wallId)}">Убрать</button></div></article>`
+    `<article class="saved-row"><div class="row-title"><strong style="color:${wallStyle(wall).color}">${wallStyle(wall).name}</strong><span>${wall.kind === "window" && wall.open ? "Видно, проход закрыт" : wall.kind === "door" && wall.open ? "Проход свободен" : "Проход и обзор закрыты"}</span></div><div class="row-buttons">${isPortal(wall) ? `<button data-toggle-door="${esc(wallId)}">${wall.open ? "Закрыть" : "Открыть"}</button>` : ""}<button class="danger" data-remove-wall="${esc(wallId)}">Убрать</button></div></article>`
+  ).join("");
+  const traces = Object.entries(sounds).sort((a,b) => b[1].time - a[1].time).map(([id, sound]) =>
+    `<article class="saved-row"><div class="row-title"><strong>🔊 ${esc(sound.name)}</strong><span>${new Date(sound.time).toLocaleTimeString("ru-RU")}</span></div>
+      <div class="row-meta">Радиус ${sound.radius} кл. · В радиусе ${sound.heard.length} · x ${Math.round(sound.position.x)}, y ${Math.round(sound.position.y)}</div>
+      <div class="row-buttons"><button class="danger" data-remove-sound="${esc(id)}">Убрать след</button></div></article>`
   ).join("");
 
   root.innerHTML = `<main class="panel">
@@ -104,7 +104,8 @@ function render() {
       <label>Обычное зрение, клетки<input id="bright-range" type="number" min="0" max="200" value="12"></label>
       <label>Радиус тёмного зрения, клетки<input id="dark-range" type="number" min="0" max="200" value="0"></label>
       <button class="primary" id="save-assignment">Привязать / сохранить</button>
-      <button id="preview-current">Посмотреть текущий обзор на себе</button>
+      <div class="two-fields"><button id="quick-current">Быстрый обзор · 5 с</button><button id="preview-current">Посмотреть на себе</button></div>
+      <p class="hint">Быстрый обзор на пять секунд подсветит область вокруг токена только вам. Полный просмотр покажет туман игрока.</p>
       <p class="hint">Обычный и тёмный радиусы задаются в клетках карты. Включите туман сцены, затем выберите токен и нажмите предпросмотр. Owlbear раскрывает область тумана; серый оттенок тёмного зрения пока не задаётся.</p>
       <div class="saved-list">${assignments || `<div class="empty">Привязок пока нет.</div>`}</div>
     </section>
@@ -116,15 +117,17 @@ function render() {
       <p class="hint">Для готового Prop-фонаря можно задать имя <code>lantern</code> или <code>фонарь</code>; для факела — <code>torch</code> / <code>факел</code>; для свечи — <code>candle</code> / <code>свеча</code>. Эти имена автоматически задают профиль. Owlbear Dynamic Fog использует внешний радиус как предел открытия тумана.</p>
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
-    <section class="section"><div class="section-head"><div><h2>Звуковой сигнал</h2><p>Игроки в радиусе услышат сигнал, даже если стену нельзя увидеть.</p></div></div>
-      <label>Кто издаёт звук<select id="sound-source"><option value="">Выбери токен существа</option>${tokenOptions}</select></label>
+    <section class="section"><div class="section-head"><div><h2>Следы звука</h2><p>Звук проходит сквозь стены. Его услышат и ослеплённые персонажи.</p></div></div>
+      <label>Источник<select id="sound-source"><option value="">Выбери существо или предмет</option>${objectOptions}</select></label>
       <label>Радиус слышимости, клетки<input id="sound-radius" type="number" min="1" max="200" value="8"></label>
-      <button class="primary" id="emit-sound">Издать звук</button>
-      <p class="hint">В пределах радиуса у игрока появится значок и круг звука. Стены пока не уменьшают слышимость.</p>
+      <div class="two-fields"><button class="primary" id="emit-sound">Издать звук</button><button id="sound-point">Указать точку на карте</button></div>
+      <p class="hint">Значок останется на месте сигнала у тех, кто был в радиусе. В меню токена есть быстрый сигнал на 8 клеток.</p>
+      <div class="saved-list">${traces || '<div class="empty">На карте нет следов звука</div>'}</div>
+      ${traces ? '<button id="clear-sounds" class="danger">Убрать все следы</button>' : ""}
     </section>
-    <section class="section"><div class="section-head"><div><h2>Стены и двери</h2><p>Один штрих мышью на каждый участок стены или двери.</p></div></div>
-      <div class="two-fields"><button id="draw-wall">Нарисовать стену</button><button id="draw-door">Поставить дверь</button></div>
-      <p class="hint">Выбери стену или дверь, затем зажми кнопку мыши и проведи по краю. Один штрих может включать повороты. Закрытая дверь блокирует обзор, открытая убирает преграду.</p>
+    <section class="section"><div class="section-head"><div><h2>Стены, двери и окна</h2><p>Проведи стену кистью. Дверь или окно рисуй от края до края проёма вдоль стены.</p></div></div>
+      <div class="three-fields"><button id="draw-wall">Стена</button><button id="draw-door">Дверь</button><button id="draw-window">Окно</button></div>
+      <p class="hint">Нажми «+» у проёма, чтобы открыть его, или «−», чтобы закрыть. Через открытое окно видно, но пройти нельзя. Для игроков доступен инструмент с дверью.</p>
       <div class="saved-list">${walls || `<div class="empty">Стены пока не заданы.</div>`}</div>
     </section>
     <footer>Настройки хранятся в метаданных текущей сцены. Участники должны открыть комнату с включённым расширением.</footer>
@@ -138,7 +141,7 @@ function render() {
     if (conflict) return OBR.notification.show("Этот игрок или токен уже привязан. Сначала отвяжи текущую связь.");
     const token = tokens.find((item) => item.id === tokenId);
     const player = players.find((item) => item.id === playerId);
-    roomState.assignments[tokenId] = {
+    const assignment = {
       tokenId,
       tokenName: nameOf(token),
       playerId,
@@ -147,9 +150,9 @@ function render() {
       brightCells: clamp(root.querySelector("#bright-range").value),
       darkvisionCells: clamp(root.querySelector("#dark-range").value),
     };
-    await persist();
+    await persist("assignments", tokenId, assignment);
   };
-  root.querySelector("#save-ambient").onclick = async () => { roomState.ambient = root.querySelector("#ambient-select").value; await persist(); };
+  root.querySelector("#save-ambient").onclick = () => persist("ambient", null, root.querySelector("#ambient-select").value);
   root.querySelector("#toggle-fog").onclick = async () => {
     fogFilled = !fogFilled;
     await OBR.scene.fog.setFilled(fogFilled);
@@ -157,11 +160,9 @@ function render() {
     OBR.notification.show(fogFilled ? "Туман сцены заполнен для комнаты." : "Общая заливка тумана снята для комнаты.");
   };
   root.querySelector("#toggle-gm-reveal").onclick = async () => {
-    roomState.gmReveal ||= {};
-    roomState.gmReveal[gmPlayerId] = !roomState.gmReveal[gmPlayerId];
-    await persist();
-    await syncNativeVision({ [STATE_KEY]: roomState }, gmPlayerId, items);
-    OBR.notification.show(roomState.gmReveal[gmPlayerId] ? "Полная карта показана только мастеру." : "Локальный обзор мастера отключён.");
+    const reveal = !roomState.gmReveal[gmPlayerId];
+    await persist("gmReveal", gmPlayerId, reveal);
+    OBR.notification.show(reveal ? "Полная карта показана только мастеру." : "Локальный обзор мастера отключён.");
   };
   root.querySelector("#save-light").onclick = async () => {
     const itemId = root.querySelector("#light-select").value;
@@ -169,39 +170,45 @@ function render() {
     const item = objects.find((candidate) => candidate.id === itemId);
     const presetId = root.querySelector("#light-preset").value;
     const preset = LIGHT_PRESETS[presetId];
-    roomState.lights[itemId] = { name: nameOf(item), brightCells: 0, dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
-    await persist();
+    const light = { name: nameOf(item), brightCells: 0, dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
+    await persist("lights", itemId, light);
   };
-  root.querySelector("#emit-sound").onclick = async () => {
+  const radius = () => Math.max(1, clamp(root.querySelector("#sound-radius").value));
+  root.querySelector("#emit-sound").onclick = () => {
     const sourceId = root.querySelector("#sound-source").value;
-    const source = tokens.find((item) => item.id === sourceId);
-    if (!source) return OBR.notification.show("Выбери токен, который издаёт звук.");
-    const soundEvent = {
-      id: crypto.randomUUID(),
-      sourceId,
-      sourceName: nameOf(source),
-      position: source.position,
-      radiusCells: Math.max(1, clamp(root.querySelector("#sound-radius").value)),
-      createdAt: Date.now(),
-      durationMs: 6500,
-    };
-    await OBR.broadcast.sendMessage(SOUND_CHANNEL, soundEvent, { destination: "REMOTE" });
-    const soundRadius = soundEvent.radiusCells * (Number(await OBR.scene.grid.getDpi()) || 70);
-    await showSoundMarker(source.position, soundRadius, soundEvent.durationMs, false);
-    OBR.notification.show("Сигнал отправлен; мастерский значок показан для проверки.");
+    if (!sourceId) return OBR.notification.show("Выбери источник звука или укажи точку на карте.");
+    return command("emit", { sourceId, radiusCells: radius() });
+  };
+  root.querySelector("#sound-point").onclick = () => command("point", { radiusCells: radius() });
+  root.querySelector("#clear-sounds")?.addEventListener("click", () => command("remove"));
+  root.querySelectorAll("[data-remove-sound]").forEach(button => button.onclick = () => command("remove", { id: button.dataset.removeSound }));
+  root.querySelectorAll("[data-quick]").forEach(button => button.onclick = () => command("quick", { tokenId: button.dataset.quick }));
+  root.querySelector("#quick-current").onclick = () => {
+    const tokenId = root.querySelector("#token-select").value;
+    if (!tokenId) return OBR.notification.show("Выбери токен для быстрого обзора.");
+    return command("quick", { tokenId, ambient: root.querySelector("#ambient-select").value, assignment: {
+      tokenId, mode: root.querySelector("#mode-select").value,
+      brightCells: clamp(root.querySelector("#bright-range").value),
+      darkvisionCells: clamp(root.querySelector("#dark-range").value),
+    } });
   };
   root.querySelector("#light-preset").onchange = (event) => {
     const preset = LIGHT_PRESETS[event.target.value];
     root.querySelector("#light-dim").value = preset.dimCells;
   };
   root.querySelector("#light-preset").dispatchEvent(new Event("change"));
+  for (const [id, value] of previous) {
+    const field = root.querySelector("#" + id);
+    if (field && (field.tagName === "INPUT" || [...field.options].some(o => o.value === value))) field.value = value;
+  }
   const startWallDrawing = async (kind) => {
     await OBR.tool.setMetadata(`${EXTENSION_ID}/gm-tool`, { [WALL_KIND_KEY]: kind });
     await OBR.tool.activateTool(`${EXTENSION_ID}/gm-tool`);
     await OBR.tool.activateMode(`${EXTENSION_ID}/gm-tool`, WALL_MODE_ID);
     await OBR.popover.close(`${EXTENSION_ID}/manager`);
-    OBR.notification.show(`Зажмите кнопку мыши и проведите одним штрихом по ${kind === "door" ? "дверному проёму" : "стене"}.`);
+    OBR.notification.show(`Зажмите кнопку мыши и проведите одним штрихом по ${kind === "door" ? "дверному проёму" : kind === "window" ? "оконному проёму" : "стене"}.`);
   };
+  root.querySelector("#draw-window").onclick = () => startWallDrawing("window");
   root.querySelector("#draw-wall").onclick = () => startWallDrawing("wall");
   root.querySelector("#draw-door").onclick = () => startWallDrawing("door");
   root.querySelector("#preview-current").onclick = async () => {
@@ -213,36 +220,27 @@ function render() {
     url.searchParams.set("previewBright", String(clamp(root.querySelector("#bright-range").value)));
     url.searchParams.set("previewDark", String(clamp(root.querySelector("#dark-range").value)));
     url.searchParams.set("previewAmbient", root.querySelector("#ambient-select").value);
-    await OBR.modal.close(PREVIEW_MODAL_ID).catch(() => {});
-    await OBR.tool.setMetadata(`${EXTENSION_ID}/gm-tool`, { [PREVIEW_ACTIVE_KEY]: true });
-    await OBR.popover.close(`${EXTENSION_ID}/manager`);
-    await OBR.modal.open({ id: PREVIEW_MODAL_ID, url: url.href, fullScreen: true, hideBackdrop: true, hidePaper: true });
+    await command("preview", { search: url.search });
   };
   root.querySelectorAll("[data-preview-assignment]").forEach((button) => button.onclick = async () => {
     const entry = roomState.assignments[button.dataset.previewAssignment];
     const url = extensionUrl("./viewer.html");
     url.searchParams.set("previewPlayer", entry.playerId);
-    await OBR.modal.close(PREVIEW_MODAL_ID).catch(() => {});
-    await OBR.tool.setMetadata(`${EXTENSION_ID}/gm-tool`, { [PREVIEW_ACTIVE_KEY]: true });
-    await OBR.popover.close(`${EXTENSION_ID}/manager`);
-    await OBR.modal.open({ id: PREVIEW_MODAL_ID, url: url.href, fullScreen: true, hideBackdrop: true, hidePaper: true });
+    await command("preview", { search: url.search });
   });
-  root.querySelectorAll("[data-remove-assignment]").forEach((button) => button.onclick = async () => { delete roomState.assignments[button.dataset.removeAssignment]; await persist(); });
+  root.querySelectorAll("[data-remove-assignment]").forEach((button) => button.onclick = () => persist("assignments", button.dataset.removeAssignment, null));
   root.querySelectorAll("[data-remove-light]").forEach((button) => button.onclick = async () => {
     const itemId = button.dataset.removeLight;
     if (roomState.lights[itemId]?.marker) await OBR.scene.items.deleteItems([itemId]);
-    delete roomState.lights[itemId];
-    await persist();
+    await persist("lights", itemId, null);
   });
   root.querySelectorAll("[data-toggle-door]").forEach((button) => button.onclick = async () => {
     const door = roomState.walls[button.dataset.toggleDoor];
     if (!door) return;
-    door.open = !door.open;
-    await persist();
+    await command("toggle", { id: button.dataset.toggleDoor, open: !door.open });
   });
   root.querySelectorAll("[data-remove-wall]").forEach((button) => button.onclick = async () => {
-    delete roomState.walls[button.dataset.removeWall];
-    await persist();
+    await persist("walls", button.dataset.removeWall, null);
   });
   root.querySelectorAll("[data-edit-assignment]").forEach((button) => button.onclick = () => {
     const entry = roomState.assignments[button.dataset.editAssignment];
@@ -262,14 +260,20 @@ function render() {
 
 function clamp(value) { return Math.max(0, Math.min(200, Number.parseInt(value, 10) || 0)); }
 
+function loading(message) {
+  root.innerHTML = `<main class="panel"><h1>Личный обзор</h1><p>${esc(message)}</p><button id="reload">Обновить панель</button></main>`;
+  root.querySelector("#reload").onclick = () => location.reload();
+}
+loading("Подключаемся к сцене…");
 OBR.onReady(async () => {
   if (await OBR.player.getRole() !== "GM") {
     root.innerHTML = `<main class="panel"><h1>Личный обзор</h1><p>Настройка зрения доступна только мастеру.</p></main>`;
     return;
   }
-  await refresh();
   OBR.scene.items.onChange(refresh);
   OBR.party.onChange(refresh);
   OBR.scene.fog.onChange((fog) => { fogFilled = fog.filled; render(); });
   OBR.scene.onMetadataChange(refresh);
+  OBR.scene.onReadyChange(ready => { if (ready) refresh(); });
+  await refresh().catch(() => loading("Не удалось открыть сцену. Открой карту и обнови панель."));
 });
