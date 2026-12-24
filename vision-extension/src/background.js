@@ -1,10 +1,10 @@
 import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
-import { syncNativeVision } from "./native-vision.js";
+import { stableId, syncNativeVision } from "./native-vision.js";
 import { emitSound, resetSounds, SOUNDS, syncSounds } from "./sound.js";
 import { beginQuick, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
-import { DRAWN, RECORD, guides, guideId, sceneState, sightWalls, isPortal, edges, pointsOf, obstructed } from "./geometry.js";
+import { DRAWN, RECORD, guides, guideId, sceneState, isPortal } from "./geometry.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -33,28 +33,27 @@ function buildWallGuide(wallId, wall) {
     .points(points)
     .fillOpacity(0)
     .strokeColor(wallStyle(wall).color)
-    .strokeOpacity(0.82)
+    .strokeOpacity(wallId === "draft" ? 0.82 : 0)
     .strokeWidth(4)
     .strokeDash(wallStyle(wall).dash)
     .layer("DRAWING")
-    .visible(false)
+    .visible(wallId !== "draft")
     .locked(false)
-    .disableHit(false)
+    .disableHit(wallId !== "draft")
     .metadata({ [WALL_GUIDE_KEY]: true, wallId })
     .build();
 }
 
-// The GM edits hidden scene curves. Each player gets the wall coordinates
-// through scene metadata even when Owlbear omits the hidden curve.
+// Shared geometry is readable by players. Only the GM has colored editing handles.
 async function persistGuides(metadata, items, walls) {
   const present = new Set();
   const updates = {};
-  const hide = [];
+  const migrate = [];
   for (const item of guides(items)) {
     const id = guideId(item);
     if (!walls[id]) continue;
     present.add(id);
-    if (item.visible) hide.push(item);
+    if (!item.visible || !item.disableHit || item.style.strokeOpacity !== 0 || item.style.fillOpacity !== 0) migrate.push(item);
     const wall = walls[id];
     const record = { kind: wall.kind || "wall", open: Boolean(wall.open), points: wall.points };
     if (metadata[RECORD + id]?.kind !== record.kind || metadata[RECORD + id]?.open !== record.open ||
@@ -65,8 +64,13 @@ async function persistGuides(metadata, items, walls) {
     if (!present.has(id)) add.push(buildWallGuide(id, wall));
   }
   if (Object.keys(updates).length) await OBR.scene.setMetadata(updates);
-  if (hide.length) await OBR.scene.items.updateItems(hide, drafts => {
-    for (const item of drafts) item.visible = false;
+  if (migrate.length) await OBR.scene.items.updateItems(migrate, drafts => {
+    for (const item of drafts) {
+      item.visible = true;
+      item.disableHit = true;
+      item.style.strokeOpacity = 0;
+      item.style.fillOpacity = 0;
+    }
   });
   if (add.length) await OBR.scene.items.addItems(add);
 }
@@ -92,7 +96,52 @@ OBR.onReady(async () => {
   let scheduled = false;
   let lastSounds;
   let brushKind = "wall";
-  let lastPositions = new Map();
+  const editorKey = EXTENSION_ID + "/editor";
+  const transformStamp = item => stableId(JSON.stringify([item.points, item.position, item.rotation, item.scale]));
+  let lastStatus;
+  async function syncEditors(shared, walls) {
+    const existing = await OBR.scene.local.getItems(i => i.metadata?.[editorKey]);
+    const wanted = new Map();
+    const moves = new Map();
+    for (const guide of guides(shared)) {
+      const wall = walls[guideId(guide)];
+      if (!wall) continue;
+      const id = stableId(editorKey + guide.id);
+      const editor = existing.find(i => i.id === id);
+      const sharedStamp = transformStamp(guide);
+      // A local edit is pending only if its shared starting transform is still current.
+      if (editor && editor.metadata.baseline === sharedStamp && transformStamp(editor) !== sharedStamp) {
+        moves.set(guide.id, editor);
+        wanted.set(id, editor);
+        continue;
+      }
+      const style = wallStyle(wall);
+      wanted.set(id, { ...guide, id, visible: true, locked: false, disableHit: false,
+        style: { ...guide.style, strokeOpacity: 0.82, strokeColor: style.color, strokeDash: style.dash },
+        metadata: { [editorKey]: guide.id, baseline: sharedStamp }, name: style.name });
+    }
+    const transform = (draft, source) => {
+      for (const key of ["position", "rotation", "scale", "points"]) draft[key] = source[key];
+    };
+    if (moves.size) await OBR.scene.items.updateItems([...moves.keys()], drafts => {
+      for (const draft of drafts) transform(draft, moves.get(draft.id));
+    });
+    const removed = existing.filter(i => !wanted.has(i.id)).map(i => i.id);
+    if (removed.length) await OBR.scene.local.deleteItems(removed);
+    const changed = existing.filter(i => {
+      const next = wanted.get(i.id);
+      return next && (next.metadata.baseline !== i.metadata.baseline || next.name !== i.name);
+    });
+    if (changed.length) await OBR.scene.local.updateItems(changed, drafts => {
+      for (const draft of drafts) {
+        const next = wanted.get(draft.id);
+        transform(draft, next);
+        Object.assign(draft, { metadata: next.metadata, style: next.style, name: next.name });
+      }
+    });
+    const added = [...wanted.values()].filter(i => !existing.some(old => old.id === i.id));
+    if (added.length) await OBR.scene.local.addItems(added);
+  }
   let queue = Promise.resolve();
   function enqueue(task) {
     queue = queue.then(task).catch(error => {
@@ -116,7 +165,7 @@ OBR.onReady(async () => {
   OBR.scene.onReadyChange(ready => {
     lastSounds = undefined;
     resetSounds();
-    lastPositions.clear();
+    lastStatus = undefined;
     controls.clear();
     pendingRadius = null;
     if (gm) {
@@ -130,6 +179,11 @@ OBR.onReady(async () => {
   OBR.scene.grid.onChange(redraw);
   redraw();
   if (gm) {
+    let editorSnapshot;
+    OBR.scene.local.onChange(local => {
+      const snapshot = JSON.stringify(local.filter(i => i.metadata?.[editorKey]).map(i => [i.id, i.points, i.position, i.rotation, i.scale]));
+      if (snapshot !== editorSnapshot) { editorSnapshot = snapshot; redraw(); }
+    });
     let stroke;
     function cancelStroke() {
       const previous = stroke;
@@ -428,7 +482,7 @@ OBR.onReady(async () => {
         OBR.scene.getMetadata(), OBR.scene.items.getItems(), OBR.scene.grid.getDpi(),
       ]);
       cellSize = Number(dpi) || 70;
-      const state = sceneState(metadata[STATE_KEY], gm ? items : [], metadata);
+      const state = sceneState(metadata[STATE_KEY], items, metadata);
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
       const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
       const sounds = JSON.stringify(metadata[SOUNDS] || {});
@@ -446,37 +500,25 @@ OBR.onReady(async () => {
           await OBR.scene.setMetadata({ [STATE_KEY]: { ...metadata[STATE_KEY], lights: state.lights } });
         }
         await persistGuides(metadata, items, state.walls);
-        // Some clients skip native collisions for zero-radius or blinded tokens.
-        // Keep the last valid position when a drag crosses a closed passage or glass.
-        const barriers = edges([...sightWalls(state.walls, cellSize),
-          ...Object.values(state.walls).filter(w => w.kind === "window" && w.open).map(w => ({ points: pointsOf(w) }))]);
-        const playerIds = new Set((await OBR.party.getPlayers()).filter(p => p.role === "PLAYER").map(p => p.id));
-        const blocked = new Map();
-        const positions = new Map();
-        for (const token of items) {
-          if (token.type !== "IMAGE" || token.layer !== "CHARACTER") continue;
-          const previous = lastPositions.get(token.id);
-          if (previous && playerIds.has(token.lastModifiedUserId) && obstructed(previous, token.position, barriers, true)) {
-            blocked.set(token.id, previous);
-            positions.set(token.id, previous);
-          } else positions.set(token.id, token.position);
-        }
-        lastPositions = positions;
-        if (blocked.size) {
-          await OBR.scene.items.updateItems([...blocked.keys()], drafts => {
-            for (const token of drafts) {
-              const attempted = items.find(i => i.id === token.id);
-              if (token.lastModifiedUserId === attempted.lastModifiedUserId &&
-                  token.position.x === attempted.position.x && token.position.y === attempted.position.y)
-                token.position = blocked.get(token.id);
-            }
-          });
-          return;
+        await syncEditors(items, state.walls);
+      }
+      const results = await Promise.allSettled([
+        syncNativeVision(viewState, effectiveId, items, preview?.assignment, Boolean(preview)),
+        syncControls(viewState, items, cellSize, effectiveId, gm && !preview, preview?.assignment),
+        ...(gm ? [syncQuick(state, items, cellSize)] : []),
+      ]);
+      if (!gm) {
+        const assignment = Object.values(state.assignments || {}).find(a => a.playerId === playerId);
+        const status = { version: extensionVersion, tokenId: assignment?.tokenId || null,
+          walls: Object.keys(state.walls).length, portals: controls.size,
+          ok: results.every(r => r.status === "fulfilled") };
+        const serialized = JSON.stringify(status);
+        if (serialized !== lastStatus) {
+          await OBR.player.setMetadata({ [EXTENSION_ID + "/client-status"]: status });
+          lastStatus = serialized;
         }
       }
-      await syncNativeVision(viewState, effectiveId, items, preview?.assignment, Boolean(preview));
-      if (gm) await syncQuick(state, items, cellSize);
-      await syncControls(viewState, items, cellSize, effectiveId, gm && !preview, preview?.assignment);
+      for (const result of results) if (result.status === "rejected") throw result.reason;
     });
   }
 

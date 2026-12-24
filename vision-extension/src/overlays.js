@@ -16,8 +16,9 @@ export function wallStyle(wall) {
   };
 }
 
-function canSee(position, lights, segments) {
-  return lights.some(light => light.lightType === "PRIMARY" &&
+function canSee(position, listener, lights, segments) {
+  if (!listener || obstructed(listener.position, position, segments)) return false;
+  return lights.some(light =>
     Math.hypot(light.position.x - position.x, light.position.y - position.y) <= light.attenuationRadius &&
     !obstructed(light.position, position, segments));
 }
@@ -33,7 +34,7 @@ export async function syncControls(state, items, dpi, playerId, gm, assignment) 
     if (!isPortal(wall)) continue;
     const position = midpoint(pointsOf(wall));
     const nearby = active?.mode !== "blind" && listener && Math.hypot(listener.position.x - position.x, listener.position.y - position.y) <= dpi * 1.5;
-    if (!gm && !nearby && !canSee(position, lights, segments)) continue;
+    if (!gm && !nearby && !canSee(position, listener, lights, segments)) continue;
     const key = stableId(CONTROL + id);
     const label = buildLabel().id(key).name(wallStyle(wall).name)
       .plainText((wall.kind === "window" ? "Окно" : "Дверь") + (wall.open ? "  −" : "  +"))

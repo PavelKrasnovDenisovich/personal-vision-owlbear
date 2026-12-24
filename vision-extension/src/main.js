@@ -75,7 +75,11 @@ function render() {
   const assignments = Object.entries(roomState.assignments).map(([tokenId, entry]) => {
     const token = tokens.find((item) => item.id === tokenId);
     const player = players.find((item) => item.id === entry.playerId);
-    return `<article class="saved-row"><div class="row-title"><strong>${esc(token?.name || entry.tokenName || "Удалённый токен")}</strong><span>${esc(player ? playerLabel(player) : entry.playerName || "Игрок не в комнате")}</span></div><div class="row-meta">${entry.mode === "blind" ? "Ослеплён" : `Обычное зрение: ${Number(entry.brightCells ?? 12)} кл. · Тёмное зрение: ${Number(entry.darkvisionCells) || 0} кл.`}</div><div class="row-buttons"><button data-quick="${esc(tokenId)}">Обзор · 5 с</button><button data-preview-assignment="${esc(tokenId)}">Проверить на себе</button><button data-edit-assignment="${esc(tokenId)}">Изменить</button><button class="danger" data-remove-assignment="${esc(tokenId)}">Отвязать</button></div></article>`;
+    const client = player?.metadata?.[EXTENSION_ID + "/client-status"];
+    const status = !player ? "Игрок вне комнаты" : !client ? "Нет подтверждения от расширения игрока" :
+      !client.ok ? "Ошибка применения обзора у игрока" : client.tokenId !== tokenId ? "Ожидается привязка на стороне игрока" :
+      `Клиент v${esc(client.version)} · преград: ${Number(client.walls)} · кнопок проёмов: ${Number(client.portals)}`;
+    return `<article class="saved-row"><div class="row-title"><strong>${esc(token?.name || entry.tokenName || "Удалённый токен")}</strong><span>${esc(player ? playerLabel(player) : entry.playerName || "Игрок не в комнате")}</span></div><div class="row-meta">${status}</div><div class="row-meta">${entry.mode === "blind" ? "Ослеплён" : `Обычное зрение: ${Number(entry.brightCells ?? 12)} кл. · Тёмное зрение: ${Number(entry.darkvisionCells) || 0} кл.`}</div><div class="row-buttons"><button data-quick="${esc(tokenId)}">Обзор · 5 с</button><button data-preview-assignment="${esc(tokenId)}">Проверить на себе</button><button data-edit-assignment="${esc(tokenId)}">Изменить</button><button class="danger" data-remove-assignment="${esc(tokenId)}">Отвязать</button></div></article>`;
   }).join("");
   const lights = Object.entries(roomState.lights).map(([itemId, entry]) => {
     const item = objects.find((candidate) => candidate.id === itemId);

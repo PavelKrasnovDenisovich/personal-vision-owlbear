@@ -31,7 +31,7 @@ function namedLight(item) {
   return profiles[name] || null;
 }
 
-function makeLight(id, name, item, radius, lightType, zIndex = 1, attached = true) {
+function makeLight(id, name, item, radius, lightType, zIndex = 1, attached = true, sourceRadius = 0) {
   const stableItemId = stableId(`${EXTENSION_ID}/light/${id}`);
   const builder = buildLight()
     .id(stableItemId)
@@ -46,7 +46,7 @@ function makeLight(id, name, item, radius, lightType, zIndex = 1, attached = tru
     .zIndex(zIndex)
     .metadata({ [NATIVE_KEY]: true, sourceKey: id })
     .attenuationRadius(Math.max(0, radius))
-    .sourceRadius(0)
+    .sourceRadius(sourceRadius)
     .falloff(1)
     .innerAngle(360)
     .outerAngle(360)
@@ -202,9 +202,10 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
     for (const [id, wall] of Object.entries(walls)) {
       if (wall.kind === "window" && wall.open) desired.push(makeWall("pane/" + id, wall, 0, true));
     }
-    for (const token of sceneItems) {
-      if (token.type !== "IMAGE" || token.layer !== "CHARACTER") continue;
-      desired.push(makeLight("collision/" + token.id, "Граница движения", token, 0, "AUXILIARY", 0));
+    const token = itemById(sceneItems, active?.tokenId);
+    if (token) {
+      const radius = cellSize * 0.25;
+      desired.push(makeLight("collision/" + token.id, "Граница движения", token, radius, "AUXILIARY", 0, true, radius));
     }
   }
 
@@ -229,6 +230,7 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
         if (item.type === "EFFECT") { item.sksl = next.sksl; item.uniforms = next.uniforms; continue; }
         item.position = next.position;
         item.attenuationRadius = next.attenuationRadius;
+        item.sourceRadius = next.sourceRadius;
         item.lightType = next.lightType;
       }
     }
