@@ -1,13 +1,44 @@
 import { MathM } from "@owlbear-rodeo/sdk";
 export const DRAWN = "ru.codex.personal-vision/barrier";
-export function sceneState(base, items) {
+export const RECORD = DRAWN + "/";
+export const GUIDE = "ru.codex.personal-vision/wall-guide";
+
+export function storedRecord(record) {
+  return record && Array.isArray(record.points) && record.points.length >= 2;
+}
+
+export function guides(items) {
+  return items.filter(item => item.type === "CURVE" && item.points?.length >= 2 &&
+    (item.metadata?.[DRAWN] || (item.metadata?.[GUIDE] && !item.metadata.draft)));
+}
+
+export function guideId(item) {
+  return item.metadata[DRAWN] ? item.id : item.metadata.wallId;
+}
+
+export function worldPoints(item) {
+  const matrix = MathM.fromItem(item);
+  const points = [];
+  for (const local of item.points) {
+    const point = MathM.decompose(MathM.multiply(matrix, MathM.fromPosition(local))).position;
+    const prev = points.at(-1);
+    if (Number.isFinite(point.x) && Number.isFinite(point.y) &&
+        (!prev || Math.hypot(point.x - prev.x, point.y - prev.y) > 0.01)) points.push(point);
+  }
+  return points;
+}
+
+export function sceneState(base, items, metadata = {}) {
   const walls = { ...base?.walls };
-  for (const item of items) {
-    const barrier = item.metadata?.[DRAWN];
-    if (!barrier || item.type !== "CURVE" || item.points.length < 2) continue;
-    const transform = MathM.fromItem(item);
-    const points = item.points.map(p => MathM.decompose(MathM.multiply(transform, MathM.fromPosition(p))).position);
-    walls[item.id] = { ...barrier, points };
+  for (const [key, record] of Object.entries(metadata)) {
+    if (key.startsWith(RECORD) && storedRecord(record)) walls[key.slice(RECORD.length)] = record;
+  }
+  for (const item of guides(items)) {
+    const id = guideId(item);
+    const barrier = item.metadata[DRAWN] || walls[id];
+    if (!barrier) continue;
+    const points = worldPoints(item);
+    if (points.length >= 2) walls[id] = { ...barrier, points };
   }
   return { ambient: "bright", ...base, walls };
 }

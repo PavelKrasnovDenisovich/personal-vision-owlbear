@@ -10,8 +10,6 @@ const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
 const command = (action, data = {}) => OBR.broadcast.sendMessage(`${EXTENSION_ID}/command`, { action, ...data }, { destination: "LOCAL" });
 const LIGHT_MARKER_KEY = `${EXTENSION_ID}/light-marker`;
-const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
-const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const root = document.querySelector("#app");
 const extensionUrl = (path) => {
   const url = new URL(path, location.href);
@@ -49,7 +47,7 @@ async function refresh() {
   ]);
   if (request !== revision) return;
   sounds = metadata[SOUNDS] || {};
-  roomState = sceneState(metadata[STATE_KEY], sceneItems);
+  roomState = sceneState(metadata[STATE_KEY], sceneItems, metadata);
   roomState.ambient ||= "bright";
   roomState.assignments ||= {};
   roomState.lights ||= {};
@@ -220,13 +218,7 @@ function render() {
     if (fileInput.files[0]) attachGif(selectToken.value, fileInput.files[0]).catch(report);
   };
   root.querySelector("#show-gif").onclick = () => showGif(selectToken.value).catch(report);
-  const startWallDrawing = async (kind) => {
-    await OBR.tool.setMetadata(`${EXTENSION_ID}/brush`, { [WALL_KIND_KEY]: kind });
-    await OBR.tool.activateTool(`${EXTENSION_ID}/brush`);
-    await OBR.tool.activateMode(`${EXTENSION_ID}/brush`, WALL_MODE_ID);
-    await OBR.popover.close(`${EXTENSION_ID}/manager`);
-    OBR.notification.show(`Зажмите кнопку мыши и проведите одним штрихом по ${kind === "door" ? "дверному проёму" : kind === "window" ? "оконному проёму" : "стене"}.`);
-  };
+  const startWallDrawing = kind => command("draw", { kind });
   root.querySelector("#draw-window").onclick = () => startWallDrawing("window");
   root.querySelector("#draw-wall").onclick = () => startWallDrawing("wall");
   root.querySelector("#draw-door").onclick = () => startWallDrawing("door");

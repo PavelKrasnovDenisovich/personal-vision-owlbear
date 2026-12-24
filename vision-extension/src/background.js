@@ -1,10 +1,10 @@
-import OBR, { buildCurve, MathM } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
 import { emitSound, resetSounds, SOUNDS, syncSounds } from "./sound.js";
 import { beginQuick, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
-import { DRAWN, sceneState, sightWalls, isPortal, edges, pointsOf, obstructed } from "./geometry.js";
+import { DRAWN, RECORD, guides, guideId, sceneState, sightWalls, isPortal, edges, pointsOf, obstructed } from "./geometry.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -16,7 +16,6 @@ const LIGHT_GHOST_KEY = `${EXTENSION_ID}/light-ghost`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
 const DRAW_TOOL = EXTENSION_ID + "/brush";
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
-const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const WALL_GUIDE_KEY = `${EXTENSION_ID}/wall-guide`;
 const COMMAND = `${EXTENSION_ID}/command`;
 const PORTAL = `${EXTENSION_ID}/portal-request`;
@@ -26,10 +25,6 @@ const extensionUrl = (path) => {
   url.searchParams.set("v", extensionVersion);
   return url;
 };
-let syncingWallGuides = false;
-let wallGuideEditTimer = null;
-
-
 function buildWallGuide(wallId, wall) {
   const points = wall.points || [wall.start, wall.end];
   return buildCurve()
@@ -42,73 +37,38 @@ function buildWallGuide(wallId, wall) {
     .strokeWidth(4)
     .strokeDash(wallStyle(wall).dash)
     .layer("DRAWING")
+    .visible(false)
     .locked(false)
     .disableHit(false)
     .metadata({ [WALL_GUIDE_KEY]: true, wallId })
     .build();
 }
 
-async function syncWallGuides(metadata) {
-  if (!(await OBR.scene.isReady())) return;
-  if (syncingWallGuides) return;
-  syncingWallGuides = true;
-  try {
-    const state = metadata?.[STATE_KEY] || {};
-    const walls = state.walls || {};
-    const [sceneItems, localItems] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.local.getItems()]);
-    const oldLocalGuides = localItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY] && !item.metadata.draft);
-    if (oldLocalGuides.length) await OBR.scene.local.deleteItems(oldLocalGuides.map((item) => item.id));
-    const guides = sceneItems.filter((item) => item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft);
-    const byWallId = new Map();
-    for (const item of guides) {
-      const wallId = item.metadata.wallId;
-      if (!walls[wallId] || item.type !== "CURVE" || byWallId.has(wallId)) {
-        await OBR.scene.items.deleteItems([item.id]);
-        continue;
-      }
-      byWallId.set(wallId, item);
-    }
-    const add = [];
-    for (const [wallId, wall] of Object.entries(walls)) {
-      const current = byWallId.get(wallId);
-      if (!current) add.push(buildWallGuide(wallId, wall));
-      else {
-        const { name, color: strokeColor, dash: strokeDash } = wallStyle(wall);
-        if (current.style.tension !== 0 || current.name !== name || current.style?.strokeColor !== strokeColor || JSON.stringify(current.style?.strokeDash) !== JSON.stringify(strokeDash)) {
-          await OBR.scene.items.updateItems([current.id], (items) => {
-            items[0].name = name;
-            items[0].style.tension = 0;
-            items[0].style.strokeColor = strokeColor;
-            items[0].style.strokeDash = strokeDash;
-          });
-        }
-      }
-    }
-    if (add.length) await OBR.scene.items.addItems(add);
-  } finally {
-    syncingWallGuides = false;
+// The GM edits hidden scene curves. Each player gets the wall coordinates
+// through scene metadata even when Owlbear omits the hidden curve.
+async function persistGuides(metadata, items, walls) {
+  const present = new Set();
+  const updates = {};
+  const hide = [];
+  for (const item of guides(items)) {
+    const id = guideId(item);
+    if (!walls[id]) continue;
+    present.add(id);
+    if (item.visible) hide.push(item);
+    const wall = walls[id];
+    const record = { kind: wall.kind || "wall", open: Boolean(wall.open), points: wall.points };
+    if (metadata[RECORD + id]?.kind !== record.kind || metadata[RECORD + id]?.open !== record.open ||
+        JSON.stringify(metadata[RECORD + id]?.points) !== JSON.stringify(record.points)) updates[RECORD + id] = record;
   }
-}
-
-async function saveEditedWallGuides(gmPlayerId, sceneItems) {
-  if (!(await OBR.scene.isReady())) return;
-  if (syncingWallGuides) return;
-  const metadata = await OBR.scene.getMetadata();
-  const state = metadata[STATE_KEY];
-  if (!state?.walls) return;
-  let changed = false;
-  for (const guide of sceneItems.filter((item) => item.type === "CURVE" && item.metadata?.[WALL_GUIDE_KEY] && !item.metadata?.draft && item.lastModifiedUserId === gmPlayerId)) {
-    const wall = state.walls[guide.metadata.wallId];
-    if (!wall || guide.points?.length < 2) continue;
-    const transform = MathM.fromItem(guide);
-    const points = guide.points.map(point => MathM.decompose(MathM.multiply(transform, MathM.fromPosition(point))).position);
-    const previous = wall.points || [wall.start, wall.end];
-    if (previous.length !== points.length || points.some((point, index) => Math.hypot(point.x - previous[index].x, point.y - previous[index].y) > 0.5)) {
-      wall.points = points;
-      changed = true;
-    }
+  const add = [];
+  for (const [id, wall] of Object.entries(walls)) {
+    if (!present.has(id)) add.push(buildWallGuide(id, wall));
   }
-  if (changed) await OBR.scene.setMetadata({ [STATE_KEY]: state });
+  if (Object.keys(updates).length) await OBR.scene.setMetadata(updates);
+  if (hide.length) await OBR.scene.items.updateItems(hide, drafts => {
+    for (const item of drafts) item.visible = false;
+  });
+  if (add.length) await OBR.scene.items.addItems(add);
 }
 async function clearLocalMask() {
   const localItems = await OBR.scene.local.getItems().catch(() => []);
@@ -131,8 +91,7 @@ OBR.onReady(async () => {
   let cellSize = 70;
   let scheduled = false;
   let lastSounds;
-  let lastWalls;
-  let dirtyGuide = false;
+  let brushKind = "wall";
   let lastPositions = new Map();
   let queue = Promise.resolve();
   function enqueue(task) {
@@ -197,11 +156,12 @@ OBR.onReady(async () => {
       },
       async onToolDragStart(context, event) {
         cancelStroke();
-        const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
+        const kind = brushKind;
         const point = { ...event.pointerPosition };
         const current = { kind, points: [point], interaction: null };
         stroke = current;
         const guide = buildWallGuide("draft", { kind, points: [point, point] });
+        guide.metadata = {};
         try {
           const interaction = await OBR.interaction.startItemInteraction(guide);
           if (stroke !== current) return interaction[1]();
@@ -228,10 +188,12 @@ OBR.onReady(async () => {
         cancelStroke();
         if (!points.some(p => Math.hypot(p.x - points[0].x, p.y - points[0].y) >= 2)) return;
         enqueue(async () => {
-          const wall = { kind, points, open: false };
+          const wall = { kind, points: points.filter((p, i) => !i || p.x !== points[i-1].x || p.y !== points[i-1].y), open: false };
           const guide = buildWallGuide("new", wall);
           guide.metadata = { [DRAWN]: { kind, open: false } };
           await OBR.scene.items.addItems([guide]);
+          await OBR.scene.setMetadata({ [RECORD + guide.id]: wall });
+          if (!(await OBR.scene.fog.getFilled())) await OBR.scene.fog.setFilled(true);
           redraw();
           OBR.notification.show("Добавлено на карту · " + wallStyle(wall).name);
 
@@ -240,23 +202,22 @@ OBR.onReady(async () => {
       onToolDragCancel: cancelStroke,
       onDeactivate: cancelStroke,
     });
-    OBR.scene.items.onChange(() => {
-      if (dirtyGuide) return;
-      dirtyGuide = true;
-      wallGuideEditTimer = setTimeout(() => enqueue(async () => {
-        dirtyGuide = false;
-        await saveEditedWallGuides(playerId, await OBR.scene.items.getItems());
-      }), 100);
-    });
-
     OBR.broadcast.onMessage(COMMAND, ({ data, connectionId }) => {
       enqueue(async () => {
         if (!data || connectionId !== await OBR.player.getConnectionId()) return;
-        if (data.action === "save") {
+        if (data.action === "draw" && ["door", "window", "wall"].includes(data.kind)) {
+          brushKind = data.kind;
+          await OBR.tool.activateTool(DRAW_TOOL);
+          await OBR.tool.activateMode(DRAW_TOOL, WALL_MODE_ID);
+          await OBR.popover.close(EXTENSION_ID + "/manager");
+        } else if (data.action === "save") {
           const { field, id, value } = data;
           const state = (await OBR.scene.getMetadata())[STATE_KEY] || { ambient: "bright" };
-          if (field === "walls" && value === null && (await OBR.scene.items.getItems([id]))[0]?.metadata?.[DRAWN]) {
-            await OBR.scene.items.deleteItems([id]);
+          if (field === "walls" && value === null) {
+            const matching = guides(await OBR.scene.items.getItems()).filter(item => guideId(item) === id);
+            if (matching.length) await OBR.scene.items.deleteItems(matching.map(item => item.id));
+            if (state.walls) delete state.walls[id];
+            await OBR.scene.setMetadata({ [STATE_KEY]: state, [RECORD + id]: null });
             return;
           }
           if (field === "ambient") state.ambient = value;
@@ -355,19 +316,30 @@ OBR.onReady(async () => {
 
   async function setPortal(data) {
     if (!data?.id || typeof data.open !== "boolean") return;
-    const [guide] = await OBR.scene.items.getItems([data.id]);
-    if (isPortal(guide?.metadata?.[DRAWN])) {
+    const guide = guides(await OBR.scene.items.getItems()).find(item => guideId(item) === data.id);
+    const metadata = await OBR.scene.getMetadata();
+    const record = metadata[RECORD + data.id] || metadata[STATE_KEY]?.walls?.[data.id];
+    if (guide && isPortal(guide.metadata[DRAWN] || record)) {
       await OBR.scene.items.updateItems([guide], ([item]) => {
-        const barrier = item.metadata[DRAWN];
-        barrier.open = data.open;
+        const barrier = { ...(item.metadata[DRAWN] || record), open: data.open };
+        if (item.metadata[DRAWN]) item.metadata[DRAWN] = { kind: barrier.kind, open: barrier.open };
         const style = wallStyle(barrier);
         item.name = style.name;
         item.style.strokeColor = style.color;
         item.style.strokeDash = style.dash;
       });
+      if (record) {
+        const changes = { [RECORD + data.id]: { ...record, open: data.open } };
+        if (metadata[STATE_KEY]?.walls?.[data.id]) {
+          const state = metadata[STATE_KEY];
+          state.walls[data.id].open = data.open;
+          changes[STATE_KEY] = state;
+        }
+        await OBR.scene.setMetadata(changes);
+      }
       return;
     }
-    const state = (await OBR.scene.getMetadata())[STATE_KEY];
+    const state = metadata[STATE_KEY];
     const wall = state?.walls?.[data?.id];
     if (!isPortal(wall) || typeof data.open !== "boolean" || wall.open === data.open) return;
     wall.open = data.open;
@@ -440,7 +412,7 @@ OBR.onReady(async () => {
         OBR.scene.getMetadata(), OBR.scene.items.getItems(), OBR.scene.grid.getDpi(),
       ]);
       cellSize = Number(dpi) || 70;
-      const state = sceneState(metadata[STATE_KEY], items);
+      const state = sceneState(metadata[STATE_KEY], gm ? items : [], metadata);
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
       const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
       const sounds = JSON.stringify(metadata[SOUNDS] || {});
@@ -457,11 +429,7 @@ OBR.onReady(async () => {
           for (const [id] of deletedMarkers) delete state.lights[id];
           await OBR.scene.setMetadata({ [STATE_KEY]: { ...metadata[STATE_KEY], lights: state.lights } });
         }
-        const walls = JSON.stringify(metadata[STATE_KEY]?.walls || {});
-        if (walls !== lastWalls) {
-          await syncWallGuides(metadata);
-          lastWalls = walls;
-        }
+        await persistGuides(metadata, items, state.walls);
         // Some clients skip native collisions for zero-radius or blinded tokens.
         // Keep the last valid position when a drag crosses a closed passage or glass.
         const barriers = edges([...sightWalls(state.walls, cellSize),
@@ -496,13 +464,11 @@ OBR.onReady(async () => {
     });
   }
   OBR.scene.onReadyChange(ready => {
-    lastWalls = lastSounds = undefined;
+    lastSounds = undefined;
     resetSounds();
     lastPositions.clear();
     controls.clear();
     pendingRadius = null;
-    clearTimeout(wallGuideEditTimer);
-    dirtyGuide = false;
     if (gm) {
       beginQuick(null, redraw);
       if (preview) enqueue(() => finishPreview(false));
