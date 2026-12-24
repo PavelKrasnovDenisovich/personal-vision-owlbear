@@ -1,5 +1,5 @@
 import { edges, obstructed, sightWalls } from "./geometry.js";
-import OBR, { buildLight, buildWall } from "@owlbear-rodeo/sdk";
+import OBR, { buildEffect, buildLight, buildWall } from "@owlbear-rodeo/sdk";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -54,7 +54,7 @@ function makeLight(id, name, item, radius, lightType, zIndex = 1, attached = tru
     .build();
 }
 
-function makeWall(id, wall, level = 1) {
+function makeWall(id, wall, level, blockMovement) {
   return buildWall()
     .id(stableId(`${EXTENSION_ID}/wall/${id}`))
     .name(wall.name || "Личный обзор · стена")
@@ -66,12 +66,12 @@ function makeWall(id, wall, level = 1) {
     .metadata({ [NATIVE_KEY]: true, wallId: id })
     .points(wall.points || [wall.start, wall.end])
     .doubleSided(true)
-    .blocking(true)
+    .blocking(blockMovement)
     .build();
 }
 
 const equalShape = (a, b) => [
-  "type", "position", "attachedTo", "attenuationRadius", "sourceRadius", "falloff",
+  "sksl", "uniforms", "type", "position", "attachedTo", "attenuationRadius", "sourceRadius", "falloff",
   "innerAngle", "outerAngle", "lightType", "points", "doubleSided", "blocking", "zIndex",
 ].every((key) => JSON.stringify(a?.[key]) === JSON.stringify(b?.[key]));
 
@@ -111,6 +111,49 @@ export function visionLights(state, active, sceneItems, cellSize, segments) {
   return desired;
 }
 
+// Darkvision darkens only the local view. Each lamp lifts the shade inside
+// its visible radius. Fog still determines which map pixels are visible.
+function nightShade(lights, state, items, dpi, segments) {
+  const uniforms = [];
+  const checks = [];
+  const declarations = [];
+  for (const light of lights) {
+    if (!light.metadata.sourceKey.startsWith("source/")) continue;
+    const source = items.find(item => item.id === light.attachedTo);
+    const profile = state.lights?.[source.id] || namedLight(source);
+    const outer = light.attenuationRadius;
+    const inner = Math.min(outer, (Number(profile?.brightCells) || outer / dpi / 2) * dpi);
+    const name = "lamp" + checks.length;
+    uniforms.push({ name, value: light.position });
+    declarations.push("uniform float2 " + name + ";");
+    const near = segments.filter(([a,b]) =>
+      Math.min(a.x,b.x) <= light.position.x + outer && Math.max(a.x,b.x) >= light.position.x - outer &&
+      Math.min(a.y,b.y) <= light.position.y + outer && Math.max(a.y,b.y) >= light.position.y - outer);
+    const vector = p => "float2(" + p.x.toFixed(2) + "," + p.y.toFixed(2) + ")";
+    const blocks = near.map(([a,b]) => "blocked(" + name + ",p," + vector(a) + "," + vector(b) + ")");
+    checks.push("d=distance(p," + name + "); if(d<" + outer.toFixed(2) +
+      (blocks.length ? " && !(" + blocks.join(" || ") + ")" : "") +
+      ") shade=min(shade, 0.55*smoothstep(" + inner.toFixed(2) + "," + (outer+0.01).toFixed(2) + ",d));");
+  }
+  const shader = declarations.join("\n") + `
+    float det(float2 a,float2 b){return a.x*b.y-a.y*b.x;}
+    bool blocked(float2 o,float2 p,float2 a,float2 b){
+      float2 ray=p-o, edge=b-a;
+      float den=det(ray,edge);
+      if(abs(den)<0.0001)return false;
+      float t=det(a-o,edge)/den, u=det(a-o,ray)/den;
+      return t>0.0001 && t<0.9999 && u>=0.0 && u<=1.0;
+    }
+    half4 main(float2 p){float shade=0.55; float d;
+      ${checks.join("\n")}
+      return half4(0.0,0.0,0.0,shade);
+    }`;
+  return buildEffect().id(stableId("personal-vision/night-shade")).name("Тусклое тёмное зрение")
+    .effectType("VIEWPORT").layer("POST_PROCESS").disableAutoZIndex(true).zIndex(3)
+    .sksl(shader).uniforms(uniforms).locked(true).disableHit(true)
+    .metadata({ [NATIVE_KEY]: true }).build();
+}
+
 async function applyDesiredItems(state, playerId, sceneItems, previewAssignment, suppressGmReveal) {
   const [dpi, existingItems, role] = await Promise.all([
     OBR.scene.grid.getDpi(),
@@ -128,13 +171,19 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
 
   const walls = state.walls || {};
   const paths = sightWalls(walls, cellSize);
-  desired.push(...visionLights(state, active, sceneItems, cellSize, edges(paths)));
-  for (const path of paths) desired.push(makeWall(path.id, path));
+  const segments = edges(paths);
+  const lights = visionLights(state, active, sceneItems, cellSize, segments);
+  desired.push(...lights);
+  if (active && active.mode !== "blind" && state.ambient === "dark" &&
+      !(role === "GM" && !suppressGmReveal && state.gmReveal?.[playerId])) {
+    desired.push(nightShade(lights, state, sceneItems, cellSize, segments));
+  }
+  for (const path of paths) desired.push(makeWall(path.id, path, 1, role !== "GM"));
 
   // Level 0 is reserved for collision. Level 1 lights see through an open window.
-  if (Object.keys(walls).length) {
+  if (role !== "GM" && Object.keys(walls).length) {
     for (const [id, wall] of Object.entries(walls)) {
-      if (wall.kind === "window" && wall.open) desired.push(makeWall("pane/" + id, wall, 0));
+      if (wall.kind === "window" && wall.open) desired.push(makeWall("pane/" + id, wall, 0, true));
     }
     for (const token of sceneItems) {
       if (token.type !== "IMAGE" || token.layer !== "CHARACTER") continue;
@@ -158,8 +207,9 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
   if (update.length) await OBR.scene.local.updateItems(update, drafts => {
     for (const item of drafts) {
       const next = desiredById.get(item.id);
-      if (item.type === "WALL") item.points = next.points;
+      if (item.type === "WALL") { item.points = next.points; item.blocking = next.blocking; }
       else {
+        if (item.type === "EFFECT") { item.sksl = next.sksl; item.uniforms = next.uniforms; continue; }
         item.position = next.position;
         item.attenuationRadius = next.attenuationRadius;
         item.lightType = next.lightType;

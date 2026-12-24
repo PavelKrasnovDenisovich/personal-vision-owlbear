@@ -1,9 +1,10 @@
 import OBR, { buildCurve, MathM } from "@owlbear-rodeo/sdk";
+import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
 import { syncNativeVision } from "./native-vision.js";
 import { emitSound, resetSounds, SOUNDS, syncSounds } from "./sound.js";
 import { beginQuick, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
-import { isPortal, edges, pointsOf, obstructed } from "./geometry.js";
+import { DRAWN, sceneState, sightWalls, isPortal, edges, pointsOf, obstructed } from "./geometry.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
 const STATE_KEY = `${EXTENSION_ID}/state`;
@@ -13,6 +14,7 @@ const PREVIEW_MODAL_ID = `${EXTENSION_ID}/gm-preview`;
 const MASK_EFFECT_KEY = `${EXTENSION_ID}/local-mask-effect`;
 const LIGHT_GHOST_KEY = `${EXTENSION_ID}/light-ghost`;
 const PREVIEW_ACTIVE_KEY = `${EXTENSION_ID}/preview-active`;
+const DRAW_TOOL = EXTENSION_ID + "/brush";
 const WALL_MODE_ID = `${EXTENSION_ID}/draw-wall`;
 const WALL_KIND_KEY = `${EXTENSION_ID}/wall-kind`;
 const WALL_GUIDE_KEY = `${EXTENSION_ID}/wall-guide`;
@@ -115,6 +117,7 @@ async function clearLocalMask() {
 }
 
 OBR.onReady(async () => {
+  listenGif();
   const role = await OBR.player.getRole();
   const playerId = await OBR.player.getId();
   const gm = role === "GM";
@@ -152,23 +155,12 @@ OBR.onReady(async () => {
     if (reopen) await openManager();
   }
   if (gm) {
-    let wallPoints = [];
-    let lastScreenPoint = null;
-    let draftWallId = null;
-    const makeDraft = (points, kind, id = crypto.randomUUID()) => buildCurve()
-      .id(id)
-      .name(wallStyle({ kind }).name)
-      .tension(0)
-      .points(points.length > 1 ? points : [points[0], points[0]])
-      .fillOpacity(0)
-      .strokeColor(wallStyle({ kind }).color)
-      .strokeOpacity(0.9)
-      .strokeWidth(4)
-      .layer("DRAWING")
-      .locked(true)
-      .disableHit(true)
-      .metadata({ [EXTENSION_ID + "/wall-guide"]: true, draft: true })
-      .build();
+    let stroke;
+    function cancelStroke() {
+      const previous = stroke;
+      stroke = null;
+      previous?.interaction?.[1]();
+    }
     await OBR.modal.close(MODAL_ID).catch(() => {});
     await OBR.modal.close(PREVIEW_MODAL_ID).catch(() => {});
     await clearLocalMask();
@@ -189,12 +181,13 @@ OBR.onReady(async () => {
       },
     });
     await OBR.tool.setMetadata(TOOL_ID, { [PREVIEW_ACTIVE_KEY]: false }).catch(() => {});
+    await OBR.tool.create({ id: DRAW_TOOL, defaultMode: WALL_MODE_ID, icons: [{ icon: extensionUrl("./eye-icon-v3.svg").href, label: "Кисть стен и проёмов", filter: { roles: ["GM"] } }] });
     await OBR.tool.createMode({
       id: WALL_MODE_ID,
       icons: [{
         icon: extensionUrl("./eye-icon-v3.svg").href,
         label: "Личный обзор · стена, дверь или окно",
-        filter: { roles: ["GM"], activeTools: [TOOL_ID] },
+        filter: { roles: ["GM"], activeTools: [DRAW_TOOL] },
       }],
       cursors: [{ cursor: "crosshair", filter: { roles: ["GM"] } }],
       async onToolClick(_, event) {
@@ -203,63 +196,49 @@ OBR.onReady(async () => {
         return false;
       },
       async onToolDragStart(context, event) {
-        if (controls.has(event.target?.id)) return;
-        wallPoints = [event.pointerPosition];
+        cancelStroke();
         const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
-        const draft = makeDraft(wallPoints, kind);
-        draftWallId = draft.id;
-        await OBR.scene.local.addItems([draft]);
-        lastScreenPoint = event.pointerPosition;
+        const point = { ...event.pointerPosition };
+        const current = { kind, points: [point], interaction: null };
+        stroke = current;
+        const guide = buildWallGuide("draft", { kind, points: [point, point] });
+        try {
+          const interaction = await OBR.interaction.startItemInteraction(guide);
+          if (stroke !== current) return interaction[1]();
+          current.interaction = interaction;
+          interaction[0](draft => { draft.points = [...current.points, current.points.at(-1)]; });
+        } catch (error) { console.warn("Черновик стены", error); }
       },
-      async onToolDragMove(_, event) {
-        if (!wallPoints.length || !lastScreenPoint || wallPoints.length >= 300) return;
-        const screenDistance = Math.hypot(event.pointerPosition.x - lastScreenPoint.x, event.pointerPosition.y - lastScreenPoint.y);
-        if (screenDistance < 5) return;
-        wallPoints.push(event.pointerPosition);
-        lastScreenPoint = event.pointerPosition;
-        const kind = _.metadata?.[WALL_KIND_KEY] || "wall";
-        const next = makeDraft(kind === "wall" ? wallPoints : [wallPoints[0], event.pointerPosition], kind, draftWallId);
-        await OBR.scene.local.updateItems([draftWallId], (items) => { if (items[0]) items[0].points = next.points; });
+      onToolDragMove(_, event) {
+        if (!stroke) return;
+        const point = { ...event.pointerPosition };
+        const previous = stroke.points.at(-1);
+        if (Math.hypot(point.x - previous.x, point.y - previous.y) < 3) return;
+        if (stroke.kind !== "wall") stroke.points.splice(1);
+        if (stroke.points.length >= 240) stroke.points = stroke.points.filter((_, i) => i % 2 === 0);
+        stroke.points.push(point);
+        stroke.interaction?.[0](draft => { draft.points = [...stroke.points]; });
       },
-      async onToolDragEnd(context, event) {
-        if (!wallPoints.length) return;
-        const kind = context.metadata?.[WALL_KIND_KEY] || "wall";
-        const previous = wallPoints[wallPoints.length - 1];
-        if (Math.hypot(event.pointerPosition.x - previous.x, event.pointerPosition.y - previous.y) > 1 && wallPoints.length < 300) wallPoints.push(event.pointerPosition);
-        const compactPoints = wallPoints.filter((point, index) => index === 0 || index === wallPoints.length - 1 || Math.hypot(point.x - wallPoints[index - 1].x, point.y - wallPoints[index - 1].y) >= 5);
-        const draftId = draftWallId;
-        wallPoints = [];
-        draftWallId = null;
-        lastScreenPoint = null;
-        if (compactPoints.length < 2 || Math.hypot(compactPoints.at(-1).x - compactPoints[0].x, compactPoints.at(-1).y - compactPoints[0].y) < 3) {
-          if (draftId) await OBR.scene.local.deleteItems([draftId]).catch(() => {});
-          OBR.notification.show("Штрих слишком короткий — проведите линию чуть длиннее.");
-          return;
-        }
+      onToolDragEnd(_, event) {
+        if (!stroke) return;
+        const { kind, points } = stroke;
+        const end = { ...event.pointerPosition };
+        if (kind !== "wall") points.splice(1);
+        points.push(end);
+        cancelStroke();
+        if (!points.some(p => Math.hypot(p.x - points[0].x, p.y - points[0].y) >= 2)) return;
         enqueue(async () => {
-          const metadata = await OBR.scene.getMetadata();
-          const state = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
-          state.assignments ||= {};
-          state.lights ||= {};
-          state.walls ||= {};
-          const id = crypto.randomUUID();
-          state.walls[id] = {
-            name: kind === "door" ? "Дверь" : kind === "window" ? "Окно" : "Стена",
-            kind,
-            open: false,
-            points: kind === "wall" ? compactPoints : [compactPoints[0], compactPoints.at(-1)],
-          };
-          if (draftId) await OBR.scene.local.deleteItems([draftId]).catch(() => {});
-          await OBR.scene.setMetadata({ [STATE_KEY]: state });
-          OBR.notification.show(kind === "wall" ? "Стена добавлена." : "Нажмите на значок у проёма, чтобы открыть или закрыть его.");
+          const wall = { kind, points, open: false };
+          const guide = buildWallGuide("new", wall);
+          guide.metadata = { [DRAWN]: { kind, open: false } };
+          await OBR.scene.items.addItems([guide]);
+          redraw();
+          OBR.notification.show("Добавлено на карту · " + wallStyle(wall).name);
+
         });
       },
-      onToolDragCancel() {
-        wallPoints = [];
-        if (draftWallId) OBR.scene.local.deleteItems([draftWallId]).catch(() => {});
-        draftWallId = null;
-        lastScreenPoint = null;
-      },
+      onToolDragCancel: cancelStroke,
+      onDeactivate: cancelStroke,
     });
     OBR.scene.items.onChange(() => {
       if (dirtyGuide) return;
@@ -276,6 +255,10 @@ OBR.onReady(async () => {
         if (data.action === "save") {
           const { field, id, value } = data;
           const state = (await OBR.scene.getMetadata())[STATE_KEY] || { ambient: "bright" };
+          if (field === "walls" && value === null && (await OBR.scene.items.getItems([id]))[0]?.metadata?.[DRAWN]) {
+            await OBR.scene.items.deleteItems([id]);
+            return;
+          }
           if (field === "ambient") state.ambient = value;
           else if (["assignments", "gmReveal", "lights", "walls"].includes(field) && id) {
             state[field] ||= {};
@@ -371,6 +354,19 @@ OBR.onReady(async () => {
   }
 
   async function setPortal(data) {
+    if (!data?.id || typeof data.open !== "boolean") return;
+    const [guide] = await OBR.scene.items.getItems([data.id]);
+    if (isPortal(guide?.metadata?.[DRAWN])) {
+      await OBR.scene.items.updateItems([guide], ([item]) => {
+        const barrier = item.metadata[DRAWN];
+        barrier.open = data.open;
+        const style = wallStyle(barrier);
+        item.name = style.name;
+        item.style.strokeColor = style.color;
+        item.style.strokeDash = style.dash;
+      });
+      return;
+    }
     const state = (await OBR.scene.getMetadata())[STATE_KEY];
     const wall = state?.walls?.[data?.id];
     if (!isPortal(wall) || typeof data.open !== "boolean" || wall.open === data.open) return;
@@ -444,7 +440,7 @@ OBR.onReady(async () => {
         OBR.scene.getMetadata(), OBR.scene.items.getItems(), OBR.scene.grid.getDpi(),
       ]);
       cellSize = Number(dpi) || 70;
-      const state = metadata[STATE_KEY] || {};
+      const state = sceneState(metadata[STATE_KEY], items);
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
       const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
       const sounds = JSON.stringify(metadata[SOUNDS] || {});
@@ -459,24 +455,24 @@ OBR.onReady(async () => {
           light.marker && !items.some(item => item.id === id));
         if (deletedMarkers.length) {
           for (const [id] of deletedMarkers) delete state.lights[id];
-          await OBR.scene.setMetadata({ [STATE_KEY]: state });
+          await OBR.scene.setMetadata({ [STATE_KEY]: { ...metadata[STATE_KEY], lights: state.lights } });
         }
-        const walls = JSON.stringify(state.walls || {});
+        const walls = JSON.stringify(metadata[STATE_KEY]?.walls || {});
         if (walls !== lastWalls) {
           await syncWallGuides(metadata);
           lastWalls = walls;
         }
         // Some clients skip native collisions for zero-radius or blinded tokens.
         // Keep the last valid position when a drag crosses a closed passage or glass.
-        const barriers = edges(Object.values(state.walls || {})
-          .filter(w => w.kind === "window" || (w.kind === "door" && !w.open))
-          .map(w => ({ points: pointsOf(w) })));
+        const barriers = edges([...sightWalls(state.walls, cellSize),
+          ...Object.values(state.walls).filter(w => w.kind === "window" && w.open).map(w => ({ points: pointsOf(w) }))]);
+        const playerIds = new Set((await OBR.party.getPlayers()).filter(p => p.role === "PLAYER").map(p => p.id));
         const blocked = new Map();
         const positions = new Map();
         for (const token of items) {
           if (token.type !== "IMAGE" || token.layer !== "CHARACTER") continue;
           const previous = lastPositions.get(token.id);
-          if (previous && obstructed(previous, token.position, barriers, true)) {
+          if (previous && playerIds.has(token.lastModifiedUserId) && obstructed(previous, token.position, barriers, true)) {
             blocked.set(token.id, previous);
             positions.set(token.id, previous);
           } else positions.set(token.id, token.position);
@@ -484,7 +480,12 @@ OBR.onReady(async () => {
         lastPositions = positions;
         if (blocked.size) {
           await OBR.scene.items.updateItems([...blocked.keys()], drafts => {
-            for (const token of drafts) token.position = blocked.get(token.id);
+            for (const token of drafts) {
+              const attempted = items.find(i => i.id === token.id);
+              if (token.lastModifiedUserId === attempted.lastModifiedUserId &&
+                  token.position.x === attempted.position.x && token.position.y === attempted.position.y)
+                token.position = blocked.get(token.id);
+            }
           });
           return;
         }

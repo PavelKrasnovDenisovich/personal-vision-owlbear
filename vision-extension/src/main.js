@@ -1,8 +1,9 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
+import { GIF, attachGif, showGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
 import { SOUNDS } from "./sound.js";
-import { isPortal } from "./geometry.js";
+import { sceneState, isPortal } from "./geometry.js";
 import { wallStyle } from "./overlays.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
@@ -48,7 +49,7 @@ async function refresh() {
   ]);
   if (request !== revision) return;
   sounds = metadata[SOUNDS] || {};
-  roomState = metadata[STATE_KEY] || { ambient: "bright", assignments: {}, lights: {}, walls: {} };
+  roomState = sceneState(metadata[STATE_KEY], sceneItems);
   roomState.ambient ||= "bright";
   roomState.assignments ||= {};
   roomState.lights ||= {};
@@ -100,13 +101,15 @@ function render() {
     <section class="section"><div class="section-head"><div><h2>Токен и игрок</h2><p>Один игрок и один токен могут быть связаны только один раз.</p></div></div>
       <label>Игрок<select id="player-select"><option value="">Выбери игрока</option>${playerOptions}</select></label>
       <label>Токен на карте<select id="token-select"><option value="">Выбери токен персонажа</option>${tokenOptions}</select></label>
+      <div class="two-fields"><button id="attach-gif">Прикрепить GIF</button><button id="show-gif">Показать GIF всем · 12 с</button></div>
+      <input id="gif-file" type="file" accept="image/gif,.gif" hidden><span class="hint" id="gif-name"></span>
       <label>Режим зрения<select id="mode-select"><option value="limited">Ограниченный обзор</option><option value="blind">Ослеплён · экран закрыт</option></select></label>
       <label>Обычное зрение, клетки<input id="bright-range" type="number" min="0" max="200" value="12"></label>
       <label>Радиус тёмного зрения, клетки<input id="dark-range" type="number" min="0" max="200" value="0"></label>
       <button class="primary" id="save-assignment">Привязать / сохранить</button>
       <div class="two-fields"><button id="quick-current">Быстрый обзор · 5 с</button><button id="preview-current">Посмотреть на себе</button></div>
       <p class="hint">Быстрый обзор на пять секунд подсветит область вокруг токена только вам. Полный просмотр покажет туман игрока.</p>
-      <p class="hint">Обычный и тёмный радиусы задаются в клетках карты. Включите туман сцены, затем выберите токен и нажмите предпросмотр. Owlbear раскрывает область тумана; серый оттенок тёмного зрения пока не задаётся.</p>
+      <p class="hint">Обычный и тёмный радиусы задаются в клетках карты. Включите туман сцены, затем выберите токен и нажмите предпросмотр. В темноте область тёмного зрения приглушена. Рядом со свечой или фонарём карта светлее.</p>
       <div class="saved-list">${assignments || `<div class="empty">Привязок пока нет.</div>`}</div>
     </section>
     <section class="section"><div class="section-head"><div><h2>Источники света</h2><p>Выбери токен или предмет, который несёт свет.</p></div></div>
@@ -170,7 +173,7 @@ function render() {
     const item = objects.find((candidate) => candidate.id === itemId);
     const presetId = root.querySelector("#light-preset").value;
     const preset = LIGHT_PRESETS[presetId];
-    const light = { name: nameOf(item), brightCells: 0, dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
+    const light = { name: nameOf(item), brightCells: Math.round(clamp(root.querySelector("#light-dim").value) * preset.brightCells / preset.dimCells), dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
     await persist("lights", itemId, light);
   };
   const radius = () => Math.max(1, clamp(root.querySelector("#sound-radius").value));
@@ -199,12 +202,28 @@ function render() {
   root.querySelector("#light-preset").dispatchEvent(new Event("change"));
   for (const [id, value] of previous) {
     const field = root.querySelector("#" + id);
-    if (field && (field.tagName === "INPUT" || [...field.options].some(o => o.value === value))) field.value = value;
+    if (field && field.type !== "file" && (field.tagName === "INPUT" || [...field.options].some(o => o.value === value))) field.value = value;
   }
+  const selectToken = root.querySelector("#token-select");
+  const fileInput = root.querySelector("#gif-file");
+  const updateGif = () => {
+    const media = tokens.find(token => token.id === selectToken.value)?.metadata?.[GIF];
+    root.querySelector("#gif-name").textContent = media?.name || "";
+    root.querySelector("#attach-gif").disabled = !selectToken.value;
+    root.querySelector("#show-gif").disabled = !media;
+  };
+  selectToken.addEventListener("change", updateGif);
+  updateGif();
+  root.querySelector("#attach-gif").onclick = () => fileInput.click();
+  const report = error => OBR.notification.show(error.message || "Ошибка показа GIF", "ERROR");
+  fileInput.onchange = () => {
+    if (fileInput.files[0]) attachGif(selectToken.value, fileInput.files[0]).catch(report);
+  };
+  root.querySelector("#show-gif").onclick = () => showGif(selectToken.value).catch(report);
   const startWallDrawing = async (kind) => {
-    await OBR.tool.setMetadata(`${EXTENSION_ID}/gm-tool`, { [WALL_KIND_KEY]: kind });
-    await OBR.tool.activateTool(`${EXTENSION_ID}/gm-tool`);
-    await OBR.tool.activateMode(`${EXTENSION_ID}/gm-tool`, WALL_MODE_ID);
+    await OBR.tool.setMetadata(`${EXTENSION_ID}/brush`, { [WALL_KIND_KEY]: kind });
+    await OBR.tool.activateTool(`${EXTENSION_ID}/brush`);
+    await OBR.tool.activateMode(`${EXTENSION_ID}/brush`, WALL_MODE_ID);
     await OBR.popover.close(`${EXTENSION_ID}/manager`);
     OBR.notification.show(`Зажмите кнопку мыши и проведите одним штрихом по ${kind === "door" ? "дверному проёму" : kind === "window" ? "оконному проёму" : "стене"}.`);
   };
@@ -244,7 +263,8 @@ function render() {
   });
   root.querySelectorAll("[data-edit-assignment]").forEach((button) => button.onclick = () => {
     const entry = roomState.assignments[button.dataset.editAssignment];
-    root.querySelector("#token-select").value = button.dataset.editAssignment;
+    selectToken.value = button.dataset.editAssignment;
+    updateGif();
     root.querySelector("#player-select").value = entry.playerId;
     root.querySelector("#mode-select").value = entry.mode;
     root.querySelector("#dark-range").value = entry.darkvisionCells;

@@ -1,3 +1,16 @@
+import { MathM } from "@owlbear-rodeo/sdk";
+export const DRAWN = "ru.codex.personal-vision/barrier";
+export function sceneState(base, items) {
+  const walls = { ...base?.walls };
+  for (const item of items) {
+    const barrier = item.metadata?.[DRAWN];
+    if (!barrier || item.type !== "CURVE" || item.points.length < 2) continue;
+    const transform = MathM.fromItem(item);
+    const points = item.points.map(p => MathM.decompose(MathM.multiply(transform, MathM.fromPosition(p))).position);
+    walls[item.id] = { ...barrier, points };
+  }
+  return { ambient: "bright", ...base, walls };
+}
 export const isPortal = wall => wall?.kind === "door" || wall?.kind === "window";
 export const pointsOf = wall => wall.points || [wall.start, wall.end];
 const diff = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
