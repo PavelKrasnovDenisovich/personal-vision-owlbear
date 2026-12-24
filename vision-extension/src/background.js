@@ -113,6 +113,22 @@ OBR.onReady(async () => {
     redraw();
     if (reopen) await openManager();
   }
+  OBR.scene.onReadyChange(ready => {
+    lastSounds = undefined;
+    resetSounds();
+    lastPositions.clear();
+    controls.clear();
+    pendingRadius = null;
+    if (gm) {
+      beginQuick(null, redraw);
+      if (preview) enqueue(() => finishPreview(false));
+    }
+    if (ready) redraw();
+  });
+  OBR.scene.onMetadataChange(redraw);
+  OBR.scene.items.onChange(redraw);
+  OBR.scene.grid.onChange(redraw);
+  redraw();
   if (gm) {
     let stroke;
     function cancelStroke() {
@@ -458,25 +474,10 @@ OBR.onReady(async () => {
           return;
         }
       }
-      await syncNativeVision(viewState, effectiveId, items, preview?.assignment, Boolean(preview)).catch(console.warn);
+      await syncNativeVision(viewState, effectiveId, items, preview?.assignment, Boolean(preview));
       if (gm) await syncQuick(state, items, cellSize);
       await syncControls(viewState, items, cellSize, effectiveId, gm && !preview, preview?.assignment);
     });
   }
-  OBR.scene.onReadyChange(ready => {
-    lastSounds = undefined;
-    resetSounds();
-    lastPositions.clear();
-    controls.clear();
-    pendingRadius = null;
-    if (gm) {
-      beginQuick(null, redraw);
-      if (preview) enqueue(() => finishPreview(false));
-    }
-    if (ready) redraw();
-  });
-  OBR.scene.onMetadataChange(redraw);
-  OBR.scene.items.onChange(redraw);
-  OBR.scene.grid.onChange(redraw);
-  redraw();
+
 });
