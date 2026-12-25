@@ -346,18 +346,13 @@ document.getElementById("knowledge-groups").addEventListener("click", async (eve
 
 document.getElementById("check-formula").addEventListener("click", async () => {
   const result = evaluateFormulas();
-  const central = symbolsInQuadrant("inner", 0)[0];
   let message;
   if (result?.goblin === 25) {
-    message = "Формула поглощения изучена. Игрок восстанавливает 2 HP.";
+    message = "Формула поглощения изучена. Максимум HP увеличен на 2.";
   } else if (result?.goblin === 26) {
-    message = "Формула высвобождения изучена. Игрок восстанавливает 15 HP.";
-  } else if (central === 25) {
-    message = "Формула поглощения собрана неверно. Игрок теряет 2 HP.";
-  } else if (central === 26) {
-    message = "Формула высвобождения собрана неверно. Игрок получает 15 урона.";
+    message = "Формула высвобождения изучена. Вы получаете одну дополнительную ячейку заклинаний навсегда.";
   } else {
-    message = "Механизм отторгает неверную формулу.";
+    message = "Механизм отторгает неверную формулу. Максимум HP уменьшен на 1.";
   }
   const overlay = document.getElementById("result-overlay");
   overlay.classList.toggle("success", Boolean(result));
