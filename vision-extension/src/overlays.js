@@ -1,5 +1,5 @@
 import OBR, { buildCurve, buildLabel } from "@owlbear-rodeo/sdk";
-import { edges, footprint, isPortal, midpoint, obstructed, pointsOf, sightWalls } from "./geometry.js";
+import { wallLayout, footprint, isPortal, midpoint, obstructed, pointsOf } from "./geometry.js";
 import { stableId, visionLights } from "./native-vision.js";
 
 const CONTROL = "ru.codex.personal-vision/portal";
@@ -25,7 +25,7 @@ function canSee(position, listener, lights, segments) {
 
 export async function syncControls(state, items, dpi, playerId, gm, assignment) {
   const walls = state.walls || {};
-  const segments = edges(sightWalls(walls, dpi));
+  const segments = wallLayout(walls, dpi).segments;
   const active = assignment || Object.values(state.assignments || {}).find(a => a.playerId === playerId);
   const lights = gm ? [] : visionLights(state, active, items, dpi, segments);
   const listener = items.find(item => item.id === active?.tokenId);
@@ -88,7 +88,7 @@ export async function syncQuick(state, items, dpi) {
     const token = items.find(i => i.id === tokenId);
     const active = assignment || state.assignments?.[tokenId];
     if (token && active) {
-      const segments = edges(sightWalls(state.walls || {}, dpi));
+      const segments = wallLayout(state.walls || {}, dpi).segments;
       const lights = visionLights({ ...state, ambient: ambient || state.ambient }, active, items, dpi, segments);
       for (const light of lights) {
         if (light.lightType !== "PRIMARY") continue;

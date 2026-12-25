@@ -20,7 +20,8 @@ export function worldPoints(item) {
   const matrix = MathM.fromItem(item);
   const points = [];
   for (const local of item.points) {
-    const point = MathM.decompose(MathM.multiply(matrix, MathM.fromPosition(local))).position;
+    const point = { x: matrix[0]*local.x + matrix[1]*local.y + matrix[2],
+      y: matrix[3]*local.x + matrix[4]*local.y + matrix[5] };
     const prev = points.at(-1);
     if (Number.isFinite(point.x) && Number.isFinite(point.y) &&
         (!prev || Math.hypot(point.x - prev.x, point.y - prev.y) > 0.01)) points.push(point);
@@ -145,4 +146,17 @@ export function footprint(origin, radius, segments) {
     for (const [a, b] of near) reach = Math.min(reach, hit(origin, ray, a, b));
     return along(origin, ray, reach);
   });
+}
+
+
+// All three renderers share this immutable geometry until a wall or grid changes.
+const layouts = new WeakMap();
+export function wallLayout(walls, dpi) {
+  let layout = layouts.get(walls);
+  if (!layout || layout.dpi !== dpi) {
+    const paths = sightWalls(walls, dpi);
+    layout = { dpi, paths, segments: edges(paths) };
+    layouts.set(walls, layout);
+  }
+  return layout;
 }

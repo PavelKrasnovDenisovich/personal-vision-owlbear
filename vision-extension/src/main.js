@@ -286,7 +286,13 @@ OBR.onReady(async () => {
     root.innerHTML = `<main class="panel"><h1>Личный обзор</h1><p>Настройка зрения доступна только мастеру.</p></main>`;
     return;
   }
-  OBR.scene.items.onChange(refresh);
+  let listSignature;
+  OBR.scene.items.onChange(sceneItems => {
+    items = sceneItems;
+    const signature = JSON.stringify(sceneItems.map(i => [i.id, i.name, i.layer,
+      i.metadata?.[GIF], i.metadata?.[LIGHT_MARKER_KEY]]));
+    if (signature !== listSignature) { listSignature = signature; refresh(); }
+  });
   OBR.party.onChange(refresh);
   OBR.scene.fog.onChange((fog) => { fogFilled = fog.filled; render(); });
   OBR.scene.onMetadataChange(refresh);

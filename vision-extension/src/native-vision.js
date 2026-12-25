@@ -1,4 +1,4 @@
-import { edges, obstructed, sightWalls } from "./geometry.js";
+import { obstructed, wallLayout } from "./geometry.js";
 import OBR, { buildEffect, buildLight, buildWall } from "@owlbear-rodeo/sdk";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
@@ -111,6 +111,64 @@ export function visionLights(state, active, sceneItems, cellSize, segments) {
   return desired;
 }
 
+// A dense scene uses one conservative radial depth table per light origin.
+const bins = 192;
+const turn = Math.PI * 2;
+const directions = Array.from({ length: bins }, (_, i) =>
+  ({ x: Math.cos(i * turn / bins), y: Math.sin(i * turn / bins) }));
+
+function radialDepth(origin, segments, reach) {
+  const depths = Array(bins).fill(reach + 1);
+  for (const [a,b] of segments) {
+    const x = a.x - origin.x, y = a.y - origin.y;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lengthSq = dx*dx + dy*dy;
+    if (!lengthSq) continue;
+    const nearest = Math.max(0, Math.min(1, -(x*dx + y*dy) / lengthSq));
+    const minimum = Math.hypot(x + nearest*dx, y + nearest*dy);
+    if (minimum > reach) continue;
+    const cross = x*dy - y*dx;
+    if (Math.abs(cross) < 1e-10) continue;
+    let start = Math.atan2(y,x), end = Math.atan2(y+dy,x+dx);
+    let first = Math.hypot(x,y), last = Math.hypot(x+dx,y+dy);
+    if (cross < 0) { [start,end] = [end,start]; [first,last] = [last,first]; }
+    if (end < start) end += turn;
+    let closest = Math.atan2(y + nearest*dy, x + nearest*dx);
+    if (closest < start - 1e-10) closest += turn;
+    const from = Math.floor(start * bins / turn), to = Math.floor(end * bins / turn);
+    let left = first;
+    for (let i = from; i <= to; i++) {
+      const index = (i + bins) % bins;
+      const ray = directions[(index + 1) % bins];
+      const right = i === to ? last : Math.abs(cross / (ray.x*dy - ray.y*dx));
+      depths[index] = Math.min(depths[index], left, right);
+      if (closest >= i*turn/bins && closest <= (i+1)*turn/bins)
+        depths[index] = Math.min(depths[index], minimum);
+      left = right;
+    }
+  }
+  return depths;
+}
+
+function depthFunction(name, origin, segments, reach, uniforms) {
+  const depths = radialDepth(origin, segments, reach);
+  const declarations = [];
+  for (let i = 0; i < bins; i += 3) {
+    const key = name + "Depth" + (i/3);
+    declarations.push("uniform float3 " + key + ";");
+    uniforms.push({ name: key, value: { x: depths[i], y: depths[i+1], z: depths[i+2] } });
+  }
+  function lookup(lo, hi) {
+    if (hi-lo === 3) {
+      const key = name + "Depth" + (lo/3);
+      return "return k<" + (lo+1) + "?" + key + ".x:k<" + (lo+2) + "?" + key + ".y:" + key + ".z;";
+    }
+    const mid = (lo+hi)/2;
+    return "if(k<" + mid + "){" + lookup(lo,mid) + "}" + lookup(mid,hi);
+  }
+  return declarations.join("\n") + "\nfloat " + name + "Limit(float2 v){float k=floor(fract(atan(v.y,v.x)/6.28318530718+1.0)*" + bins + ".0);" + lookup(0,bins) + "}";
+}
+
 // A viewport effect receives map coordinates. Use the viewport transform only
 // to sample the rendered scene, so moving the camera cannot move a wall.
 export function playerMask(active, state, items, dpi, segments, lights) {
@@ -131,23 +189,32 @@ export function playerMask(active, state, items, dpi, segments, lights) {
     const relevant = segments.filter(([a,b]) =>
       Math.min(a.x,b.x) <= token.position.x + reach && Math.max(a.x,b.x) >= token.position.x - reach &&
       Math.min(a.y,b.y) <= token.position.y + reach && Math.max(a.y,b.y) >= token.position.y - reach);
-    const blocked = relevant.map(([a,b]) => "if (crosses(o,p," + literal(a) + "," + literal(b) + ")) return false;");
+    const dense = relevant.length > 48;
+    const blocked = (dense ? [] : relevant).map(([a,b]) => "if (crosses(o,p," + literal(a) + "," + literal(b) + ")) return false;");
     declarations.push("bool clearRay(float2 o,float2 p){" + blocked.join("\n") + "return true;}");
+    if (dense) declarations.push(depthFunction("eye", token.position, relevant, reach, uniforms));
+    function rayTest(name) {
+      return dense ? "(distance(p," + name + ")<=" + name + "Limit(p-" + name + "))" : "clearRay(" + name + ",p)";
+    }
     for (const light of lights) {
       const isEye = light.metadata.sourceKey.startsWith("vision/");
       const center = isEye ? "eye" : "lamp" + samples.length;
       const radius = light.attenuationRadius;
-      if (!isEye) origin(center, light.position);
+      if (!isEye) {
+        origin(center, light.position);
+        if (dense) declarations.push(depthFunction(center, light.position, relevant, radius, uniforms));
+      }
       let brightness = state.ambient === "dark" ? "0.45" : "1.0";
       if (!isEye) {
         const profile = state.lights?.[light.attachedTo] || namedLight(itemById(items, light.attachedTo));
         const inner = Math.min(radius, Number(profile?.brightCells) * dpi || radius / 2);
         brightness = "mix(1.0,0.45,smoothstep(" + inner.toFixed(3) + "," + (radius + 0.01).toFixed(3) + ",d))";
       }
-      const gate = isEye ? "" : " && clearRay(" + center + ",p)";
+      const gate = isEye ? "" : " && " + rayTest(center);
       samples.push("{float d=distance(" + center + ",p); if(d<=" + radius.toFixed(3) + gate +
         ") brightness=max(brightness," + brightness + ");}");
     }
+    if (samples.length) { samples.unshift("if(" + rayTest("eye") + "){"); samples.push("}"); }
   }
   const shader = `uniform shader scene;
 uniform float3x3 view;
@@ -162,7 +229,7 @@ bool crosses(float2 o,float2 p,float2 a,float2 b){
 ${declarations.join("\n")}
 half4 main(float2 p){
   float brightness=0.0;
-  ${samples.length ? "if(clearRay(eye,p)){" + samples.join("\n") + "}" : ""}
+  ${samples.join("\n")}
   half4 color=scene.eval((float3(p,1.0)*view).xy);
   return half4(color.rgb*brightness,1.0);
 }`;
@@ -172,6 +239,7 @@ half4 main(float2 p){
     .metadata({ [NATIVE_KEY]: true }).build();
 }
 
+let appliedLayout;
 async function applyDesiredItems(state, playerId, sceneItems, previewAssignment, suppressGmReveal) {
   const [dpi, existingItems, role] = await Promise.all([
     OBR.scene.grid.getDpi(),
@@ -188,18 +256,19 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
   }
 
   const walls = state.walls || {};
-  const paths = sightWalls(walls, cellSize);
-  const segments = edges(paths);
+  const layout = wallLayout(walls, cellSize);
+  const { paths, segments } = layout;
   const lights = visionLights(state, active, sceneItems, cellSize, segments);
   desired.push(...lights);
   if (active && (role === "PLAYER" || suppressGmReveal)) {
     desired.push(playerMask(active, state, sceneItems, cellSize, segments, lights));
   }
-  for (const path of paths) desired.push(makeWall(path.id, path, 1, role !== "GM"));
+  const updateWalls = appliedLayout !== layout;
+  if (updateWalls) for (const path of paths) desired.push(makeWall(path.id, path, 1, role !== "GM"));
 
   // Level 0 is reserved for collision. Level 1 lights see through an open window.
   if (role !== "GM" && Object.keys(walls).length) {
-    for (const [id, wall] of Object.entries(walls)) {
+    if (updateWalls) for (const [id, wall] of Object.entries(walls)) {
       if (wall.kind === "window" && wall.open) desired.push(makeWall("pane/" + id, wall, 0, true));
     }
     const token = itemById(sceneItems, active?.tokenId);
@@ -209,7 +278,7 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
     }
   }
 
-  const owned = existingItems.filter((item) => item.metadata?.[NATIVE_KEY]);
+  const owned = existingItems.filter((item) => item.metadata?.[NATIVE_KEY] && (updateWalls || item.type !== "WALL"));
   const desiredById = new Map(desired.map((item) => [item.id, item]));
   const ownedById = new Map(owned.map((item) => [item.id, item]));
   const removeIds = owned.filter((item) => !desiredById.has(item.id)).map((item) => item.id);
@@ -236,6 +305,7 @@ async function applyDesiredItems(state, playerId, sceneItems, previewAssignment,
     }
   });
   if (addItems.length) await OBR.scene.local.addItems(addItems);
+  appliedLayout = layout;
 }
 
 export function syncNativeVision(metadata, playerId, sceneItems, previewAssignment = null, suppressGmReveal = false) {

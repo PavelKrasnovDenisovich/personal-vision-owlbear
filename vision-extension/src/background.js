@@ -94,6 +94,8 @@ OBR.onReady(async () => {
   }
   let cellSize = 70;
   let scheduled = false;
+  let wallCache, guideRevision, editorDirty = true;
+  let latestItems, latestMetadata;
   let lastSounds;
   let brushKind = "wall";
   const editorKey = EXTENSION_ID + "/editor";
@@ -101,13 +103,14 @@ OBR.onReady(async () => {
   let lastStatus;
   async function syncEditors(shared, walls) {
     const existing = await OBR.scene.local.getItems(i => i.metadata?.[editorKey]);
+    const byId = new Map(existing.map(i => [i.id, i]));
     const wanted = new Map();
     const moves = new Map();
     for (const guide of guides(shared)) {
       const wall = walls[guideId(guide)];
       if (!wall) continue;
       const id = stableId(editorKey + guide.id);
-      const editor = existing.find(i => i.id === id);
+      const editor = byId.get(id);
       const sharedStamp = transformStamp(guide);
       // A local edit is pending only if its shared starting transform is still current.
       if (editor && editor.metadata.baseline === sharedStamp && transformStamp(editor) !== sharedStamp) {
@@ -139,7 +142,7 @@ OBR.onReady(async () => {
         Object.assign(draft, { metadata: next.metadata, style: next.style, name: next.name });
       }
     });
-    const added = [...wanted.values()].filter(i => !existing.some(old => old.id === i.id));
+    const added = [...wanted.values()].filter(i => !byId.has(i.id));
     if (added.length) await OBR.scene.local.addItems(added);
   }
   let queue = Promise.resolve();
@@ -163,6 +166,8 @@ OBR.onReady(async () => {
     if (reopen) await openManager();
   }
   OBR.scene.onReadyChange(ready => {
+    latestItems = latestMetadata = wallCache = guideRevision = undefined;
+    editorDirty = true;
     lastSounds = undefined;
     resetSounds();
     lastStatus = undefined;
@@ -174,15 +179,15 @@ OBR.onReady(async () => {
     }
     if (ready) redraw();
   });
-  OBR.scene.onMetadataChange(redraw);
-  OBR.scene.items.onChange(redraw);
+  OBR.scene.onMetadataChange(metadata => { latestMetadata = metadata; wallCache = undefined; redraw(); });
+  OBR.scene.items.onChange(items => { latestItems = items; redraw(); });
   OBR.scene.grid.onChange(redraw);
   redraw();
   if (gm) {
     let editorSnapshot;
     OBR.scene.local.onChange(local => {
-      const snapshot = JSON.stringify(local.filter(i => i.metadata?.[editorKey]).map(i => [i.id, i.points, i.position, i.rotation, i.scale]));
-      if (snapshot !== editorSnapshot) { editorSnapshot = snapshot; redraw(); }
+      const snapshot = JSON.stringify(local.filter(i => i.metadata?.[editorKey]).map(i => [i.id, i.lastModified || i.points, i.position, i.rotation, i.scale]));
+      if (snapshot !== editorSnapshot) { editorSnapshot = snapshot; editorDirty = true; redraw(); }
     });
     let stroke;
     function cancelStroke() {
@@ -479,10 +484,16 @@ OBR.onReady(async () => {
       scheduled = false;
       if (!(await OBR.scene.isReady())) return;
       const [metadata, items, dpi] = await Promise.all([
-        OBR.scene.getMetadata(), OBR.scene.items.getItems(), OBR.scene.grid.getDpi(),
+        latestMetadata || OBR.scene.getMetadata(), latestItems || OBR.scene.items.getItems(), OBR.scene.grid.getDpi(),
       ]);
       cellSize = Number(dpi) || 70;
-      const state = sceneState(metadata[STATE_KEY], items, metadata);
+      const revision = JSON.stringify(guides(items).map(i => [i.id, i.lastModified || [i.points,i.metadata], i.position, i.rotation, i.scale]));
+      const wallsChanged = !wallCache || revision !== guideRevision;
+      if (wallsChanged) {
+        wallCache = sceneState(metadata[STATE_KEY], items, metadata);
+        guideRevision = revision;
+      }
+      const state = wallCache;
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
       const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
       const sounds = JSON.stringify(metadata[SOUNDS] || {});
@@ -499,8 +510,12 @@ OBR.onReady(async () => {
           for (const [id] of deletedMarkers) delete state.lights[id];
           await OBR.scene.setMetadata({ [STATE_KEY]: { ...metadata[STATE_KEY], lights: state.lights } });
         }
-        await persistGuides(metadata, items, state.walls);
-        await syncEditors(items, state.walls);
+        if (wallsChanged) await persistGuides(metadata, items, state.walls);
+        if (wallsChanged || editorDirty) {
+          editorDirty = false;
+          try { await syncEditors(items, state.walls); }
+          catch (error) { editorDirty = true; throw error; }
+        }
       }
       const results = await Promise.allSettled([
         syncNativeVision(viewState, effectiveId, items, preview?.assignment, Boolean(preview)),
