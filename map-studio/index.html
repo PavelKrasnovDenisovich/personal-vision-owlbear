@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мастерская карт</title>
+<link rel="icon" href="./map-icon.svg"><link rel="stylesheet" href="./style.css">
+<script defer src="./bridge.js"></script><script defer src="./maps.js"></script><script defer src="./app.js"></script>
+</head><body>
+<header><img width="38" src="./map-icon.svg" alt=""><h1>Мастерская карт</h1><span id="host">В браузере</span><button id="shelf">Коллекция · 0</button></header>
+<main><aside>
+<div class="modes"><button class="on" id="demo">Эскизы</button><button id="ai">ComfyUI</button></div>
+<p id="info">Без нейросети. Выбери локацию или загрузи карту для четырёх вариантов освещения.</p>
+<fieldset id="fields">
+<div id="connection" hidden>
+<label id="codeLabel">Код из окна START.cmd<input id="code" type="password" autocomplete="off"></label>
+<button id="connect">Проверить подключение</button>
+<label>Модель<select id="checkpoint"><option value="">Выбери модель</option></select></label>
+</div>
+<label>Описание карты<textarea id="prompt" rows="3" maxlength="1600">Лесная река, деревянный мост и тропа среди старых деревьев</textarea></label>
+<div class="chips"><button>Лес</button><button>Таверна</button><button>Склеп</button></div>
+<label>Карта-шаблон</label>
+<div class="row"><button id="fileBtn">＋ Из файла</button><button id="fromObr" hidden>Из Owlbear</button></div>
+<input id="file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
+<div id="ref" hidden><img alt="Шаблон" id="thumb"><button id="clear">Убрать</button></div>
+<label>Размер карты<select id="size"><option value="768x512">24 × 16 клеток · 768 × 512</option><option value="512x512">16 × 16 клеток · 512 × 512</option><option value="512x768">16 × 24 клетки · 512 × 768</option><option value="1024x768">32 × 24 клетки · 1024 × 768</option></select></label>
+<details id="settings" hidden><summary>Настройки нейросети</summary>
+<label>LoRA<select id="lora"><option value="">Выключена</option></select></label>
+<label>ControlNet для контуров<select id="control"><option value="">Выключен</option></select></label>
+<label>Шаги<input id="steps" type="number" value="18" min="8" max="35"></label>
+<label>Изменение шаблона <output id="strength">55%</output><input type="range" id="denoise" min="15" max="100" value="55"></label>
+</details>
+</fieldset>
+<button class="gold" id="generate">✧ Создать 4 варианта</button>
+</aside>
+<section><div class="top"><h2>Варианты</h2><label><input id="grid" type="checkbox"> Сетка</label></div>
+<div id="variants"></div>
+<div id="tools"><input id="name" aria-label="Название карты" maxlength="80"><button id="zoom">Увеличить</button></div>
+<div class="row" id="actions"><button id="save">В коллекцию</button><button id="download">Скачать PNG</button><button class="gold" id="upload" hidden>В Owlbear</button></div>
+<p role="status" id="message"></p></section></main>
+<dialog id="modal"><div class="top"><h2 id="caption"></h2><button id="close" aria-label="Закрыть">✕</button></div><div id="contents"></div></dialog>
+</body></html>

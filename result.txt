@@ -1,0 +1,13 @@
+﻿--- Map Studio 0.2.0  12/28/2026 22:55:48 ---
+Папка  C:\Users\LaB0R\OneDrive\Документы\ChatGPT\Днд расширения\personal-vision-owlbear
+Ветка main, коммит ec330da
+Файлы находятся в C:\Users\LaB0R\OneDrive\Документы\ChatGPT\Днд расширения\personal-vision-owlbear\owlbear-extension\public\map-studio
+?? owlbear-extension/public/map-studio/app.js
+?? owlbear-extension/public/map-studio/bridge.js
+?? owlbear-extension/public/map-studio/index.html
+?? owlbear-extension/public/map-studio/licenses.txt
+?? owlbear-extension/public/map-studio/manifest.json
+?? owlbear-extension/public/map-studio/map-icon.svg
+?? owlbear-extension/public/map-studio/maps.js
+?? owlbear-extension/public/map-studio/style.css
+Готово. В Changes появятся 8 файлов. Можно сделать коммит в Desktop или ввести COMMIT здесь.

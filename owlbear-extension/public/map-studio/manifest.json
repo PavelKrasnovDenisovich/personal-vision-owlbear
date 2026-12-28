@@ -1,0 +1,14 @@
+{
+  "name": "Мастерская карт",
+  "version": "0.2.0",
+  "manifest_version": 1,
+  "description": "Четыре варианта боевой карты по описанию и образцу. Эскизы, локальный ComfyUI и импорт в карты Owlbear.",
+  "icon": "/personal-vision-owlbear/map-studio/map-icon.svg",
+  "action": {
+    "title": "Мастерская карт",
+    "icon": "/personal-vision-owlbear/map-studio/map-icon.svg",
+    "popover": "/personal-vision-owlbear/map-studio/index.html",
+    "width": 1020,
+    "height": 780
+  }
+}
