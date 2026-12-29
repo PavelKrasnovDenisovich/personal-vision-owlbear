@@ -191,6 +191,10 @@ function renderRing(name) {
     path.classList.add("sector", `color-${current.colors[index]}`);
     if (quadrantForCell(name, index) === 0) path.classList.add("main-sector");
     group.append(path);
+    const grain = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    grain.classList.add("stone-grain");
+    grain.setAttribute("d", path.getAttribute("d"));
+    group.append(grain);
 
     const diamond = document.createElementNS("http://www.w3.org/2000/svg", "path");
     diamond.classList.add("tile-diamond");

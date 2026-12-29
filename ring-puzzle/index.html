@@ -24,12 +24,16 @@
 
       <section id="game-layout" class="game-layout" aria-label="Механизм для игроков" hidden>
         <div class="device-frame">
-          <div class="device-topline"><span>ГЛАВНЫЙ СЕКТОР ОТМЕЧЕН СВЕЧЕНИЕМ</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="device-topline"><span>ГЛАВНЫЙ СЕКТОР ОТМЕЧЕН КАЕМКОЙ</span><span class="status-light" aria-hidden="true"></span></div>
           <div class="wheel-wrap">
             <svg id="wheel" class="wheel" viewBox="0 0 800 800" role="group" aria-label="Символы устройства. Круговые стрелки переставляют три совмещённых знака.">
               <defs>
                 <filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                <radialGradient id="hub" cx="45%" cy="35%"><stop offset="0" stop-color="#55236c"/><stop offset="1" stop-color="#100a16"/></radialGradient>
+                <radialGradient id="hub" cx="45%" cy="35%"><stop offset="0" stop-color="#463b49"/><stop offset="1" stop-color="#211e23"/></radialGradient>
+                <pattern id="stone-grain" width="64" height="64" patternUnits="userSpaceOnUse">
+                  <path d="M3 9l13-3m18 13 9-2M8 41l18-5m19 17 13-4M2 62l8-2" stroke="#e9ddc9" stroke-opacity=".09" stroke-width="1" />
+                  <path d="M14 19l7 2m25 11 12-3M29 56l5-2" stroke="#080808" stroke-opacity=".28" stroke-width="1.5" />
+                </pattern>
               </defs>
               <circle class="wheel-shadow" cx="400" cy="400" r="392" />
               <g id="outer-ring" class="ring" aria-label="Внешний обруч"></g>
