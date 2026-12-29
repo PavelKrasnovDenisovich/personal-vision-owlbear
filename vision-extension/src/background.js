@@ -1,7 +1,7 @@
 import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
-import { stableId, syncNativeVision } from "./native-vision.js";
+import { lightPhase, stableId, syncNativeVision } from "./native-vision.js";
 import { emitSound, resetSounds, SOUNDS, syncSounds } from "./sound.js";
 import { beginQuick, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
 import { DRAWN, RECORD, guides, guideId, sceneState, isPortal } from "./geometry.js";
@@ -94,6 +94,7 @@ OBR.onReady(async () => {
   }
   let cellSize = 70;
   let scheduled = false;
+  let blinkTimer;
   let wallCache, guideRevision, editorDirty = true;
   let latestItems, latestMetadata;
   let lastSounds;
@@ -166,6 +167,7 @@ OBR.onReady(async () => {
     if (reopen) await openManager();
   }
   OBR.scene.onReadyChange(ready => {
+    clearTimeout(blinkTimer);
     latestItems = latestMetadata = wallCache = guideRevision = undefined;
     editorDirty = true;
     lastSounds = undefined;
@@ -493,7 +495,13 @@ OBR.onReady(async () => {
         wallCache = sceneState(metadata[STATE_KEY], items, metadata);
         guideRevision = revision;
       }
-      const state = wallCache;
+      const frameTime = Date.now();
+      const state = { ...wallCache, frameTime };
+      clearTimeout(blinkTimer);
+      let next = Infinity;
+      for (const profile of Object.values(state.lights || {}))
+        next = Math.min(next, lightPhase(profile, frameTime).next);
+      if (Number.isFinite(next)) blinkTimer = setTimeout(redraw, Math.max(1, next - Date.now()));
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
       const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
       const sounds = JSON.stringify(metadata[SOUNDS] || {});
