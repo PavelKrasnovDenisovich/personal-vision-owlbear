@@ -1,4 +1,4 @@
-import OBR, { buildCurve, buildLabel } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { stableId } from "./native-vision.js";
 
 export const SOUNDS = "ru.codex.personal-vision/sounds";
@@ -54,42 +54,72 @@ async function playTone() {
   }
 }
 
-function marker(id, sound) {
-  return buildLabel().id(stableId(MARK + id)).name("Откуда доносился звук")
-    .position(sound.position).plainText("🔊").padding(4).fontSize(21)
-    .backgroundColor("#103c49").backgroundOpacity(0.94).cornerRadius(12)
-    .pointerWidth(9).pointerHeight(7).minViewScale(0.8).maxViewScale(1.2)
-    .layer("POPOVER").locked(true).disableHit(true).metadata({ [MARK]: id }).build();
+const duration = 3000;
+const circle = Array.from({ length: 48 }, (_, index) => {
+  const angle = index * Math.PI / 24;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+});
+let generation = 0;
+let timer;
+let known = null;
+let waveQueue = Promise.resolve();
+export function resetSounds() {
+  generation++;
+  clearTimeout(timer);
+  known = null;
 }
 
-let known = null;
-export function resetSounds() { known = null; }
-
-export async function syncSounds(sounds, playerId, gm, dpi) {
-  const entries = Object.entries(sounds || {}).filter(([, s]) => gm || s.heard.includes(playerId));
-  const visible = new Set(entries.map(([id]) => id));
-  const fresh = entries.filter(([id]) => known && !known.has(id));
-  known = visible;
-  if (!gm && fresh.length) {
-    OBR.notification.show("🔊 Вы слышите звук. Место отмечено на карте.", "INFO");
+export function syncSounds(sounds, playerId, gm, dpi) {
+  const revision = ++generation;
+  clearTimeout(timer);
+  const recent = Object.entries(sounds || {}).filter(([, s]) =>
+    Date.now() < s.time + duration && (gm || s.heard.includes(playerId)));
+  if (!gm && known && recent.some(([id]) => !known.has(id))) {
+    OBR.notification.show("Вы слышите звук.", "INFO");
     void playTone();
   }
-  const existing = await OBR.scene.local.getItems(item => item.metadata?.[MARK]);
-  const obsolete = existing.filter(item => !visible.has(item.metadata[MARK]));
-  if (obsolete.length) await OBR.scene.local.deleteItems(obsolete.map(item => item.id));
-  const present = new Set(existing.map(item => item.id));
-  const add = entries.map(([id, s]) => marker(id, s)).filter(item => !present.has(item.id));
-  if (add.length) await OBR.scene.local.addItems(add);
-  // Only the wave fades. Its origin is never attached to a moving item.
-  for (const [id, sound] of fresh) {
-    const ring = buildCurve().name("Зона слышимости").position(sound.position)
-      .points(Array.from({ length: 64 }, (_, i) => {
-        const a = i * Math.PI / 32;
-        return { x: Math.cos(a) * dpi * sound.radius, y: Math.sin(a) * dpi * sound.radius };
-      }))
-      .closed(true).fillOpacity(0).strokeColor("#4cc9f0").strokeOpacity(0.65).strokeWidth(3)
-      .layer("POPOVER").locked(true).disableHit(true).metadata({ [MARK]: id }).build();
-    await OBR.scene.local.addItems([ring]);
-    setTimeout(() => OBR.scene.local.deleteItems([ring.id]).catch(() => {}), 3500);
+  known = new Set(recent.map(([id]) => id));
+  const waves = recent.flatMap(([id, sound]) => [0, 1, 2].map(index => ({
+    id: stableId(MARK + "/wave/" + id + "/" + index), sound, index, eventId: id
+  })));
+  async function frame(first) {
+    if (revision !== generation) return;
+    const now = Date.now();
+    const active = waves.filter(w => now < w.sound.time + duration);
+    const ids = new Set(active.map(w => w.id));
+    if (first) {
+      const current = await OBR.scene.local.getItems(i => i.metadata?.[MARK]);
+      const remove = current.filter(i => !ids.has(i.id)).map(i => i.id);
+      if (remove.length) await OBR.scene.local.deleteItems(remove);
+      const present = new Set(current.map(i => i.id));
+      const add = active.filter(w => !present.has(w.id)).map(w =>
+        buildCurve().id(w.id).name("Звуковая волна").position(w.sound.position)
+          .points(circle).closed(true).tension(0).fillOpacity(0).strokeColor("#8ee7ff").strokeOpacity(0)
+          .strokeWidth(2).layer("POPOVER").locked(true).disableHit(true).metadata({ [MARK]: w.eventId }).build());
+      if (add.length) await OBR.scene.local.addItems(add);
+    }
+    const expired = waves.filter(w => !ids.has(w.id));
+    if (expired.length) {
+      if (!first) await OBR.scene.local.deleteItems(expired.map(w => w.id));
+      for (const w of expired) waves.splice(waves.indexOf(w), 1);
+    }
+    if (!active.length || revision !== generation) return;
+    const byId = new Map(active.map(w => [w.id, w]));
+    await OBR.scene.local.updateItems([...ids], drafts => {
+      for (const draft of drafts) {
+        const { sound, index } = byId.get(draft.id);
+        const t = (now - sound.time - index * 350) / (duration - 700);
+        const radius = dpi * (0.18 + Math.min(sound.radius, 2.5) * Math.max(0, Math.min(1,t)));
+        draft.points = circle.map(p => ({ x: p.x * radius, y: p.y * radius }));
+        draft.style.strokeOpacity = t < 0 || t >= 1 ? 0 : 0.9 * (1-t);
+      }
+    });
+    if (revision === generation) timer = setTimeout(() => schedule(false), 80);
   }
+  function schedule(first) {
+    const next = waveQueue.then(() => frame(first));
+    waveQueue = next.catch(error => console.warn("Звуковые волны", error));
+    return next;
+  }
+  return schedule(true);
 }

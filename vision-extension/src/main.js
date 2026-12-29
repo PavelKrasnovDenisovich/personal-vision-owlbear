@@ -118,11 +118,12 @@ function render() {
       <label>Профиль для выбранного объекта<select id="light-preset"><option value="candle">Свеча · радиус 2 кл.</option><option value="torch">Факел · радиус 8 кл.</option><option value="lantern">Фонарь · радиус 12 кл.</option></select></label>
       <label>Уже есть картинка свечи/фонаря? Выберите её<select id="light-select"><option value="">Выбери объект</option>${objectOptions}</select></label>
       <label>Радиус открытия тумана, клеток<input id="light-dim" type="number" min="0" max="200" value="8"></label>
+      <label>Режим света<select id="light-blink"><option value="0">Постоянный</option><option value="1">1 с света / 1 с темноты</option><option value="5">5 с света / 5 с темноты</option><option value="10">10 с света / 10 с темноты</option></select></label>
       <button class="primary" id="save-light">Назначить профиль выбранному объекту</button>
       <p class="hint">Для готового Prop-фонаря можно задать имя <code>lantern</code> или <code>фонарь</code>; для факела — <code>torch</code> / <code>факел</code>; для свечи — <code>candle</code> / <code>свеча</code>. Эти имена автоматически задают профиль. Owlbear Dynamic Fog использует внешний радиус как предел открытия тумана.</p>
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
-    <section class="section"><div class="section-head"><div><h2>Следы звука</h2><p>Звук проходит сквозь стены. Его услышат и ослеплённые персонажи.</p></div></div>
+    <section class="section"><div class="section-head"><div><h2>Звуки</h2><p>Волны расходятся от источника и исчезают через три секунды. Звук проходит сквозь стены. Его услышат и ослеплённые персонажи.</p></div></div>
       <label>Источник<select id="sound-source"><option value="">Выбери существо или предмет</option>${objectOptions}</select></label>
       <label>Радиус слышимости, клетки<input id="sound-radius" type="number" min="1" max="200" value="8"></label>
       <div class="two-fields"><button class="primary" id="emit-sound">Издать звук</button><button id="sound-point">Указать точку на карте</button></div>
@@ -132,7 +133,7 @@ function render() {
     </section>
     <section class="section"><div class="section-head"><div><h2>Стены, двери и окна</h2><p>Проведи стену кистью. Дверь или окно рисуй от края до края проёма вдоль стены.</p></div></div>
       <div class="three-fields"><button id="draw-wall">Стена</button><button id="draw-door">Дверь</button><button id="draw-window">Окно</button></div>
-      <p class="hint">Нажми «+» у проёма, чтобы открыть его, или «−», чтобы закрыть. Через открытое окно видно, но пройти нельзя. Для игроков доступен инструмент с дверью.</p>
+      <p class="hint">Нажми на значок двери или окна у проёма. Створка на значке покажет новое положение. Через открытое окно видно, но пройти нельзя. Для игроков доступен инструмент с дверью.</p>
       <div class="saved-list">${walls || `<div class="empty">Стены пока не заданы.</div>`}</div>
     </section>
     <footer>Настройки хранятся в метаданных текущей сцены. Участники должны открыть комнату с включённым расширением.</footer>
@@ -176,6 +177,9 @@ function render() {
     const presetId = root.querySelector("#light-preset").value;
     const preset = LIGHT_PRESETS[presetId];
     const light = { name: nameOf(item), brightCells: Math.round(clamp(root.querySelector("#light-dim").value) * preset.brightCells / preset.dimCells), dimCells: clamp(root.querySelector("#light-dim").value), tint: false, position: item?.position || undefined, presetName: preset?.name || "" };
+    light.presetId = presetId;
+    light.blinkSeconds = Number(root.querySelector("#light-blink").value);
+    if (light.blinkSeconds) light.blinkStart = Date.now();
     await persist("lights", itemId, light);
   };
   const radius = () => Math.max(1, clamp(root.querySelector("#sound-radius").value));
@@ -270,6 +274,9 @@ function render() {
   root.querySelectorAll("[data-edit-light]").forEach((button) => button.onclick = () => {
     const entry = roomState.lights[button.dataset.editLight];
     root.querySelector("#light-select").value = button.dataset.editLight;
+    const presetId = entry.presetId || Object.keys(LIGHT_PRESETS).find(id => LIGHT_PRESETS[id].name === entry.presetName);
+    if (presetId) root.querySelector("#light-preset").value = presetId;
+    root.querySelector("#light-blink").value = String(entry.blinkSeconds || 0);
     root.querySelector("#light-dim").value = Math.max(Number(entry.brightCells) || 0, Number(entry.dimCells) || 0);
   });
 }

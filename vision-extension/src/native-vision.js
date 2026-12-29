@@ -75,6 +75,13 @@ const equalShape = (a, b) => [
   "innerAngle", "outerAngle", "lightType", "points", "doubleSided", "blocking", "zIndex",
 ].every((key) => JSON.stringify(a?.[key]) === JSON.stringify(b?.[key]));
 
+export function lightPhase(profile, now) {
+  const ms = Number(profile.blinkSeconds) * 1000;
+  if (![1000, 5000, 10000].includes(ms)) return { lit: true, next: Infinity };
+  const elapsed = Math.max(0, now - (profile.blinkStart || 0));
+  return { lit: Math.floor(elapsed / ms) % 2 === 0, next: now + ms - elapsed % ms };
+}
+
 export function visionLights(state, active, sceneItems, cellSize, segments) {
   const desired = [];
   if (active && active.mode !== "blind") {
@@ -93,6 +100,7 @@ export function visionLights(state, active, sceneItems, cellSize, segments) {
       if (profile && item.type === 'IMAGE' && !lights.has(item.id)) lights.set(item.id, profile);
     }
     for (const [sourceId, profile] of lights) {
+      if (!lightPhase(profile, state.frameTime ?? Date.now()).lit) continue;
       const source = itemById(sceneItems, sourceId);
       if (!source || source.visible === false || obstructed(token.position, source.position, segments)) continue;
       if (state.ambient !== "dark" && !(visionCells > 0)) continue;

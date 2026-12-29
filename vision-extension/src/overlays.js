@@ -1,4 +1,4 @@
-import OBR, { buildCurve, buildLabel } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve, buildImage, buildLabel } from "@owlbear-rodeo/sdk";
 import { wallLayout, footprint, isPortal, midpoint, obstructed, pointsOf } from "./geometry.js";
 import { stableId, visionLights } from "./native-vision.js";
 
@@ -36,18 +36,16 @@ export async function syncControls(state, items, dpi, playerId, gm, assignment) 
     const nearby = active?.mode !== "blind" && listener && Math.hypot(listener.position.x - position.x, listener.position.y - position.y) <= dpi * 1.5;
     if (!gm && !nearby && !canSee(position, listener, lights, segments)) continue;
     const key = stableId(CONTROL + id);
-    const label = buildLabel().id(key).name(wallStyle(wall).name)
-      .plainText((wall.kind === "window" ? "Окно" : "Дверь") + (wall.open ? "  −" : "  +"))
-      .fontSize(13).fontWeight(700).padding(5).cornerRadius(8)
-      .position(position).pointerHeight(9).pointerWidth(9)
-      .backgroundColor(wall.open ? "#176343" : wall.kind === "window" ? "#185571" : "#854516")
-      .fillColor("#ffffff").maxViewScale(1.25).minViewScale(0.7)
+    const file = wall.kind + (wall.open ? "-open.png" : "-closed.png");
+    const label = buildImage({ url: new URL("./" + file, location.href).href,
+      width: 64, height: 64, mime: "image/png" }, { dpi: 128, offset: { x: 32, y: 32 } })
+      .id(key).name(wallStyle(wall).name).position(position)
       .layer("POPOVER").locked(false).disableHit(false)
       .metadata({ [CONTROL]: id }).build();
     wanted.set(key, label);
   }
   const old = await OBR.scene.local.getItems(i => i.metadata?.[CONTROL]);
-  const remove = old.filter(i => !wanted.has(i.id)).map(i => i.id);
+  const remove = old.filter(i => i.type !== "IMAGE" || !wanted.has(i.id)).map(i => i.id);
   if (remove.length) await OBR.scene.local.deleteItems(remove);
   controls.clear();
   for (const [key, label] of wanted) {
@@ -56,15 +54,15 @@ export async function syncControls(state, items, dpi, playerId, gm, assignment) 
   }
   const update = old.filter(i => {
     const next = wanted.get(i.id);
-    return next && (next.name !== i.name || next.position.x !== i.position.x || next.position.y !== i.position.y);
+    return i.type === "IMAGE" && next && (next.name !== i.name || next.position.x !== i.position.x || next.position.y !== i.position.y);
   });
   if (update.length) await OBR.scene.local.updateItems(update, drafts => {
     for (const draft of drafts) {
-      const { name, position, text, style } = wanted.get(draft.id);
-      Object.assign(draft, { name, position, text, style });
+      const { name, position, image } = wanted.get(draft.id);
+      Object.assign(draft, { name, position, image });
     }
   });
-  const add = [...wanted.values()].filter(i => !old.some(o => o.id === i.id));
+  const add = [...wanted.values()].filter(i => !old.some(o => o.type === "IMAGE" && o.id === i.id));
   if (add.length) await OBR.scene.local.addItems(add);
 }
 
