@@ -21,7 +21,7 @@ body {
     radial-gradient(ellipse at 18% 28%, rgba(115, 49, 146, .2), transparent 34rem),
     radial-gradient(ellipse at 83% 72%, rgba(132, 30, 48, .16), transparent 32rem),
     var(--bg);
-  font-family: "Manrope", sans-serif;
+  font-family: "EB Garamond", Georgia, serif;
 }
 
 button { font: inherit; }
@@ -30,7 +30,8 @@ button { font: inherit; }
 .eyebrow, .panel-kicker, .device-topline, .device-footline, .footer { font-size: 10px; font-weight: 700; letter-spacing: .22em; }
 .eyebrow { color: #d3ca6d; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .eyebrow-line { display: block; width: 34px; height: 1px; background: #8e7937; }
-h1, h2 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; }
+h1, h2 { font-family: "EB Garamond", Georgia, serif; font-weight: 500; }
+h1 { font-family: "Ruslan Display", "EB Garamond", Georgia, serif; }
 h1 { margin: 9px 0 1px; font-size: clamp(48px, 8vw, 75px); line-height: .96; letter-spacing: -.035em; }
 h1 em { color: #cfb8e4; font-weight: 500; }
 .intro { margin: 13px 0 0; color: var(--muted); font-size: 13px; }
@@ -169,7 +170,7 @@ body {
     radial-gradient(ellipse at 83% 72%, rgba(111, 44, 49, .12), transparent 32rem),
     repeating-linear-gradient(3deg, rgba(255,255,255,.018) 0 1px, transparent 1px 5px),
     linear-gradient(145deg, #252222, #141213 58%, #1b1718);
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: "EB Garamond", Georgia, serif;
 }
 .page-shell { position: relative; }
 .device-frame, .controls-panel, .knowledge-book, .access-panel, .locked-screen, .knowledge-entry, .player-access, .result-card {
@@ -216,3 +217,14 @@ body {
 .result-overlay.failure .result-card { background-color: #302020; background-image: repeating-linear-gradient(17deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px), linear-gradient(145deg, #50302e, #241c1c); }
 .locked-screen { background-color: #292421; background-image: repeating-linear-gradient(17deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px), linear-gradient(145deg, #51473e, #242020); }
 .result-mark, .result-overlay.failure .result-mark { text-shadow: none; }
+.knowledge-book summary strong { font-family: "Ruslan Display", "EB Garamond", Georgia, serif; }
+.exchange-arrow { cursor: pointer; outline: none; }
+.exchange-arrow circle { fill: #211a12; stroke: #f1d580; stroke-width: 2.5; }
+.exchange-arrow path { fill: none; stroke: #fff1b1; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.exchange-arrow:hover circle, .exchange-arrow:focus-visible circle { fill: #62472d; stroke: #fff0ae; stroke-width: 3; }
+.exchange-arrow:active circle { fill: #806138; }
+.sector.exchange-preview { stroke: #fff0ae; stroke-width: 4; }
+.wheel { touch-action: none; }
+.tile .sector { cursor: grab; }
+.wheel.is-dragging .sector { cursor: grabbing; }
+.wheel.is-dragging #exchange-arrows { visibility: hidden; }
