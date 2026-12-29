@@ -199,8 +199,11 @@ function renderRing(name) {
 
     const runeSize = name === "outer" ? 15 : 17;
     const runeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    runeGroup.classList.add("rune-mark");
-    runeGroup.setAttribute("transform", `translate(${label.x - runeSize} ${label.y - runeSize}) scale(${runeSize / 16})`);
+    runeGroup.classList.add("rune-mark", `color-${current.colors[index]}`);
+    runeGroup.dataset.x = String(label.x);
+    runeGroup.dataset.y = String(label.y);
+    runeGroup.dataset.size = String(runeSize);
+    runeGroup.setAttribute("transform", `translate(${label.x} ${label.y}) rotate(${-degrees}) scale(${runeSize / 16}) translate(-16 -16)`);
     const rune = document.createElementNS("http://www.w3.org/2000/svg", "path");
     rune.setAttribute("d", SYMBOL_GLYPHS[current.tiles[index]]);
     runeGroup.append(rune);
@@ -231,6 +234,13 @@ function normalizedAngle(degrees) {
 
 function quadrantForCell(name, index) {
   return Math.floor(normalizedAngle(cellCenterAngle(name, index)) / 90);
+}
+
+function orientMarks(name, degrees) {
+  ringElements[name].querySelectorAll(".rune-mark").forEach((mark) => {
+    const { x, y, size } = mark.dataset;
+    mark.setAttribute("transform", `translate(${x} ${y}) rotate(${-degrees}) scale(${Number(size) / 16}) translate(-16 -16)`);
+  });
 }
 
 function symbolsInQuadrant(name, quadrant) {
@@ -385,9 +395,9 @@ function renderExchangeArrows() {
         const title = svg("title");
         title.textContent = label;
         const circle = svg("circle");
-        circle.setAttribute("r", "21");
+        circle.setAttribute("r", "17");
         const icon = svg("path");
-        icon.setAttribute("d", "M 11 -3 A 12 12 0 1 1 4 -11 M 3 -17 L 4 -10 L 11 -11");
+        icon.setAttribute("d", "M 10 -1 A 10 10 0 1 1 3 -9 L 9 -4 M 9 -11 L 9 -4 L 2 -4");
         arrow.append(title, circle, icon);
         const affected = [[pairRing, first], [pairRing, second], [singleRing, single]];
         const preview = (active) => {
@@ -509,6 +519,7 @@ wheel.addEventListener("pointermove", (event) => {
   drag.lastAngle = angle;
   const degrees = drag.rotation * 360 / RING_DEFS[drag.name].count + drag.delta;
   ringElements[drag.name].setAttribute("transform", `translate(${CENTER} ${CENTER}) rotate(${degrees}) translate(${-CENTER} ${-CENTER})`);
+  orientMarks(drag.name, degrees);
 });
 
 async function finishDrag(event, cancelled = false) {
