@@ -90,7 +90,7 @@ function render() {
     `<article class="saved-row"><div class="row-title"><strong style="color:${wallStyle(wall).color}">${wallStyle(wall).name}</strong><span>${wall.kind === "window" && wall.open ? "Видно, проход закрыт" : wall.kind === "door" && wall.open ? "Проход свободен" : "Проход и обзор закрыты"}</span></div><div class="row-buttons">${isPortal(wall) ? `<button data-toggle-door="${esc(wallId)}">${wall.open ? "Закрыть" : "Открыть"}</button>` : ""}<button class="danger" data-remove-wall="${esc(wallId)}">Убрать</button></div></article>`
   ).join("");
   const traces = Object.entries(sounds).sort((a,b) => b[1].time - a[1].time).map(([id, sound]) =>
-    `<article class="saved-row"><div class="row-title"><strong>🔊 ${esc(sound.name)}</strong><span>${new Date(sound.time).toLocaleTimeString("ru-RU")}</span></div>
+    `<article class="saved-row"><div class="row-title"><strong>🔊 ${esc(items.find(item => item.id === sound.sourceId)?.name || sound.name || (sound.sourceId ? "Источник звука" : "Точка на карте"))}</strong><span>${new Date(sound.time).toLocaleTimeString("ru-RU")}</span></div>
       <div class="row-meta">Радиус ${sound.radius} кл. · ${sound.continuous ? "Постоянный источник" : "При сигнале услышали: " + sound.heard.length}</div>
       <div class="row-buttons"><button class="danger" data-remove-sound="${esc(id)}">${sound.continuous ? "Остановить" : "Убрать след"}</button></div></article>`
   ).join("");

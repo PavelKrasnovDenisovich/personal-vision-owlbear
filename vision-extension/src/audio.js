@@ -65,7 +65,7 @@ function render() {
     const row = document.createElement("section");
     row.className = "row";
     const title = document.createElement("strong");
-    title.textContent = (s.name || "Источник") + " · " + (clips[s.clip || "steps"]?.[0] || "Запись");
+    title.textContent = clips[s.clip || "steps"]?.[0] || "Звук";
     const toggle = document.createElement("button");
     const active = enabled.has(source) && context?.state === "running";
     toggle.textContent = active ? "Заглушить" : "Включить звук";

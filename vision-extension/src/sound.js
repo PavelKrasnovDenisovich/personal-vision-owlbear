@@ -19,7 +19,7 @@ export async function emitSound(state, { sourceId, point, radiusCells, continuou
     const listener = items.find(item => item.id === entry.tokenId)?.position;
     return listener && Math.hypot(listener.x - position.x, listener.y - position.y) <= radius * dpi;
   }).map(entry => entry.playerId);
-  const sound = { continuous, clip, sourceId: sourceId || null, hidden: source?.visible === false, position: { ...position }, radius, heard, time: Date.now(), name: source?.name || "Точка на карте" };
+  const sound = { continuous, clip, sourceId: sourceId || null, hidden: source?.visible === false, position: { ...position }, radius, heard, time: Date.now() };
   await OBR.scene.setMetadata({ [SOUNDS]: { ...metadata[SOUNDS], [continuous ? "loop-" + sourceId : crypto.randomUUID()]: sound } });
   OBR.notification.show(heard.length ? "Звук отмечен. Персонажей в радиусе — " + heard.length : "Звук отмечен. В радиусе нет привязанных персонажей.");
 }
@@ -117,7 +117,9 @@ export async function openAudioPanel(source = null) {
   opening = true;
   try {
     await OBR.popover.open({ id: channel, url: new URL("./audio.html", location.href).href,
-      width: 285, height: 225, anchorReference: "POSITION", anchorPosition: { left: 70, top: 70 },
+      width: 285, height: 225, anchorReference: "POSITION",
+      anchorPosition: { left: 16, top: (await OBR.viewport.getHeight()) - 16 },
+      transformOrigin: { horizontal: "LEFT", vertical: "BOTTOM" },
       disableClickAway: true });
   } finally { opening = false; }
 }
@@ -166,7 +168,7 @@ export async function syncSounds(sounds, playerId, gm, dpi) {
     s.continuous || Date.now() < s.time + duration);
   badgeDpi = dpi;
   currentAudio = gm ? {} : Object.fromEntries(recent.map(([id,s]) => [id, {
-    source:s.sourceId || id, name:s.hidden ? "Источник звука" : s.name, clip:s.clip, continuous:s.continuous, time:s.time, position:s.position
+    source:s.sourceId || id, clip:s.clip, continuous:s.continuous, time:s.time, position:s.position
   }]));
   await syncBadges();
   if (panelActive) void publishAudio().catch(console.warn);
