@@ -3,6 +3,7 @@ export default {
   build: {
     rollupOptions: {
       input: {
+        audio: "audio.html",
         gif: "gif.html",
         main: "index.html",
         background: "background.html",

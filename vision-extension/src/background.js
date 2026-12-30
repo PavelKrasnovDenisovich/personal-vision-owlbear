@@ -2,7 +2,7 @@ import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
 import { ambientPhase, lightPhase, stableId, syncNativeVision } from "./native-vision.js";
-import { audibleSounds, emitSound, resetSounds, SOUNDS, syncHiddenSources, syncSounds } from "./sound.js";
+import { audibleSounds, emitSound, resetSounds, setupAudioPanel, openAudioPanel, SOUNDS, syncHiddenSources, syncSounds } from "./sound.js";
 import { beginQuick, quickAmbient, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
 import { DRAWN, RECORD, guides, guideId, sceneState, isPortal } from "./geometry.js";
 
@@ -82,6 +82,7 @@ async function clearLocalMask() {
 
 OBR.onReady(async () => {
   listenGif();
+  setupAudioPanel();
   const role = await OBR.player.getRole();
   const playerId = await OBR.player.getId();
   const gm = role === "GM";
@@ -94,7 +95,7 @@ OBR.onReady(async () => {
   }
   let cellSize = 70;
   let scheduled = false;
-  let blinkTimer;
+  let blinkTimer, lastPhase;
   let wallCache, guideRevision, editorDirty = true;
   let latestItems, latestMetadata;
   let lastSounds;
@@ -168,6 +169,7 @@ OBR.onReady(async () => {
   }
   OBR.scene.onReadyChange(ready => {
     clearTimeout(blinkTimer);
+    lastPhase = undefined;
     latestItems = latestMetadata = wallCache = guideRevision = undefined;
     editorDirty = true;
     lastSounds = undefined;
@@ -181,6 +183,7 @@ OBR.onReady(async () => {
     }
     if (ready) redraw();
   });
+  OBR.broadcast.onMessage(EXTENSION_ID + "/ambient-refresh", () => { latestMetadata = undefined; redraw(); });
   OBR.scene.onMetadataChange(metadata => { latestMetadata = metadata; wallCache = undefined; redraw(); });
   OBR.scene.items.onChange(items => { latestItems = items; redraw(); });
   OBR.scene.grid.onChange(redraw);
@@ -446,6 +449,11 @@ OBR.onReady(async () => {
     usePortal(portal);
   });
 
+  if (!gm) await OBR.tool.create({
+    id: EXTENSION_ID + "/audio", icons: [{ icon: extensionUrl("./sound.svg").href, label: "Включить звук" }],
+    onClick() { void openAudioPanel(true); return false; }
+  });
+
   // Dedicated click mode also works when selection is disabled by room permissions.
   await OBR.tool.create({
     id: USE_TOOL, defaultMode: USE_TOOL + "/click",
@@ -496,12 +504,23 @@ OBR.onReady(async () => {
         guideRevision = revision;
       }
       const frameTime = Date.now();
-      const state = { ...wallCache, frameTime };
+      const saved = metadata[EXTENSION_ID + "/ambient"];
+      const base = metadata[STATE_KEY] || {};
+      const state = { ...wallCache, frameTime, ambient: saved?.mode || base.ambient || "bright",
+        ambientStart: saved?.start ?? base.ambientStart };
+
       clearTimeout(blinkTimer);
       const scenePhase = ambientPhase(state.ambient, state.ambientStart, frameTime);
       const viewPhase = ambientPhase(preview?.ambient || state.ambient, state.ambientStart, frameTime);
       const quickPhase = ambientPhase(quickAmbient(), state.ambientStart, frameTime);
       let next = Math.min(scenePhase.next, viewPhase.next, quickPhase.next);
+      if (gm && Number.isFinite(scenePhase.next)) {
+        const phaseKey = state.ambientStart + "/" + scenePhase.next;
+        if (phaseKey !== lastPhase) {
+          lastPhase = phaseKey;
+          void OBR.broadcast.sendMessage(EXTENSION_ID + "/ambient-refresh", {}, { destination: "REMOTE" }).catch(console.warn);
+        }
+      }
       state.ambient = scenePhase.ambient;
       for (const profile of Object.values(state.lights || {}))
         next = Math.min(next, lightPhase(profile, frameTime).next);

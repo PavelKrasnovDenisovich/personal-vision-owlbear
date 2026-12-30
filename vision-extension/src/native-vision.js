@@ -226,7 +226,7 @@ export function playerMask(active, state, items, dpi, segments, lights) {
       }
       const gate = isEye ? "" : " && " + rayTest(center);
       samples.push("{float d=distance(" + center + ",p); if(d<=" + radius.toFixed(3) + gate +
-        ") brightness=max(brightness," + brightness + ");}");
+        "){ brightness=max(brightness," + brightness + ");" + (isEye && state.ambient === "dark" ? "" : " hasColor=true;") + "}}");
     }
     if (samples.length) { samples.unshift("if(" + rayTest("eye") + "){"); samples.push("}"); }
   }
@@ -243,9 +243,11 @@ bool crosses(float2 o,float2 p,float2 a,float2 b){
 ${declarations.join("\n")}
 half4 main(float2 p){
   float brightness=0.0;
+  bool hasColor=false;
   ${samples.join("\n")}
   half4 color=scene.eval((float3(p,1.0)*view).xy);
-  return half4(color.rgb*brightness,1.0);
+  half gray=dot(color.rgb,half3(0.2126,0.7152,0.0722));
+  return half4((hasColor ? color.rgb : half3(gray))*brightness,1.0);
 }`;
   return buildEffect().id(stableId("personal-vision/player-mask")).name("Обзор персонажа")
     .effectType("VIEWPORT").layer("POST_PROCESS").disableAutoZIndex(true).zIndex(3)

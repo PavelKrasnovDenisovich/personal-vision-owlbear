@@ -1,0 +1,14 @@
+{
+  "name": "Дети Астрала",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "description": "Три яйца богини. Выберите облик своего божества, растите его и открывайте новые силы.",
+  "icon": "/egg.svg",
+  "action": {
+    "title": "Дети Астрала",
+    "icon": "/egg.svg",
+    "popover": "/index.html",
+    "width": 980,
+    "height": 780
+  }
+}

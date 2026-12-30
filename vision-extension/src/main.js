@@ -48,7 +48,7 @@ async function refresh() {
   if (request !== revision) return;
   sounds = metadata[SOUNDS] || {};
   roomState = sceneState(metadata[STATE_KEY], sceneItems, metadata);
-  roomState.ambient ||= "bright";
+  roomState.ambient = metadata[EXTENSION_ID + "/ambient"]?.mode || roomState.ambient || "bright";
   roomState.assignments ||= {};
   roomState.lights ||= {};
   roomState.walls ||= {};
@@ -161,7 +161,14 @@ function render() {
     };
     await persist("assignments", tokenId, assignment);
   };
-  root.querySelector("#save-ambient").onclick = () => persist("ambient", null, root.querySelector("#ambient-select").value);
+  root.querySelector("#save-ambient").onclick = async () => {
+    const mode = root.querySelector("#ambient-select").value;
+    try {
+      await OBR.scene.setMetadata({ [EXTENSION_ID + "/ambient"]: { mode, start: Date.now() } });
+      await OBR.broadcast.sendMessage(EXTENSION_ID + "/ambient-refresh", {}, { destination: "ALL" });
+      OBR.notification.show("Освещение сцены сохранено.");
+    } catch (error) { OBR.notification.show("Ошибка сохранения освещения: " + error.message, "ERROR"); }
+  };
   root.querySelector("#toggle-fog").onclick = async () => {
     fogFilled = !fogFilled;
     await OBR.scene.fog.setFilled(fogFilled);

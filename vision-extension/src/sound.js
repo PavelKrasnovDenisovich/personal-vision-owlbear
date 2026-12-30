@@ -50,6 +50,38 @@ export async function syncHiddenSources(sounds, items) {
 const playing = new Map();
 let warned = false;
 
+const channel = "ru.codex.personal-vision/audio-player";
+let currentAudio = {};
+let panelActive = false;
+let panelRequested = false;
+
+export function setupAudioPanel() {
+  OBR.broadcast.onMessage(channel + "/ready", async ({ connectionId }) => {
+    if (connectionId !== await OBR.player.getConnectionId()) return;
+    panelActive = true;
+    for (const id of playing.keys()) stopClip(id);
+    await publishAudio();
+  });
+  OBR.broadcast.onMessage(channel + "/closed", async ({ connectionId }) => {
+    if (connectionId !== await OBR.player.getConnectionId()) return;
+    panelActive = panelRequested = false;
+  });
+}
+
+function publishAudio() {
+  return OBR.broadcast.sendMessage(channel, currentAudio, { destination: "LOCAL" });
+}
+
+export async function openAudioPanel(manual = false) {
+  if (panelRequested && !manual) return;
+  panelRequested = true;
+  try {
+    await OBR.popover.open({ id: channel, url: new URL("./audio.html", location.href).href,
+      width: 235, height: 85, anchorReference: "POSITION", anchorPosition: { left: 70, top: 70 },
+      disableClickAway: true });
+  } catch (error) { panelRequested = false; console.warn(error); }
+}
+
 function stopClip(id) {
   const audio = playing.get(id);
   if (!audio) return;
@@ -72,10 +104,11 @@ function playClip(id, sound) {
   audio.onended = () => { if (playing.get(id) === audio) playing.delete(id); };
   audio.play().catch(error => {
     if (playing.get(id) !== audio) return;
+    if (error.name === "NotAllowedError") void openAudioPanel();
     if (!warned) {
       warned = true;
       OBR.notification.show(error.name === "NotAllowedError" ?
-        "Для слышимых шагов разрешите автовоспроизведение звука в браузере для Owlbear." :
+        "Нажмите «Включить звук» в открывшейся панели." :
         "Не удалось воспроизвести запись. Проверьте адрес аудиофайла.", "WARNING");
     }
     playing.delete(id);
@@ -113,6 +146,8 @@ export function resetSounds() {
   generation++;
   clearTimeout(timer);
   known = null;
+  currentAudio = {};
+  if (panelActive) void publishAudio().catch(console.warn);
   for (const id of playing.keys()) stopClip(id);
 }
 
@@ -122,7 +157,9 @@ export function syncSounds(sounds, playerId, gm, dpi) {
   const recent = Object.entries(sounds || {}).filter(([, s]) =>
     s.continuous || Date.now() < s.time + duration);
   for (const id of playing.keys()) if (!sounds?.[id]) stopClip(id);
-  if (!gm) for (const [id, sound] of recent) {
+  currentAudio = gm ? {} : Object.fromEntries(recent.map(([id,s]) => [id, { clip:s.clip, continuous:s.continuous, time:s.time }]));
+  if (panelActive) void publishAudio().catch(console.warn);
+  if (!gm && !panelActive) for (const [id, sound] of recent) {
     if (sound.continuous || !known?.has(id)) playClip(id, sound);
   }
   if (!gm && known && recent.some(([id]) => !known.has(id))) {
@@ -170,8 +207,11 @@ export function syncSounds(sounds, playerId, gm, dpi) {
   }
   function schedule(first) {
     const next = waveQueue.then(() => frame(first));
-    waveQueue = next.catch(error => console.warn("Звуковые волны", error));
-    return next;
+    waveQueue = next.catch(error => {
+      console.warn("Звуковые волны", error);
+      if (revision === generation) timer = setTimeout(() => schedule(true), 500);
+    });
+    return waveQueue;
   }
   return schedule(true);
 }
