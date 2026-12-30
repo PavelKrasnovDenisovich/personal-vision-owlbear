@@ -21,7 +21,7 @@ body {
     radial-gradient(ellipse at 18% 28%, rgba(115, 49, 146, .2), transparent 34rem),
     radial-gradient(ellipse at 83% 72%, rgba(132, 30, 48, .16), transparent 32rem),
     var(--bg);
-  font-family: "Manrope", sans-serif;
+  font-family: "EB Garamond", Georgia, serif;
 }
 
 button { font: inherit; }
@@ -30,7 +30,8 @@ button { font: inherit; }
 .eyebrow, .panel-kicker, .device-topline, .device-footline, .footer { font-size: 10px; font-weight: 700; letter-spacing: .22em; }
 .eyebrow { color: #d3ca6d; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .eyebrow-line { display: block; width: 34px; height: 1px; background: #8e7937; }
-h1, h2 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; }
+h1, h2 { font-family: "EB Garamond", Georgia, serif; font-weight: 500; }
+h1 { font-family: "Ruslan Display", "EB Garamond", Georgia, serif; }
 h1 { margin: 9px 0 1px; font-size: clamp(48px, 8vw, 75px); line-height: .96; letter-spacing: -.035em; }
 h1 em { color: #cfb8e4; font-weight: 500; }
 .intro { margin: 13px 0 0; color: var(--muted); font-size: 13px; }
@@ -169,7 +170,7 @@ body {
     radial-gradient(ellipse at 83% 72%, rgba(111, 44, 49, .12), transparent 32rem),
     repeating-linear-gradient(3deg, rgba(255,255,255,.018) 0 1px, transparent 1px 5px),
     linear-gradient(145deg, #252222, #141213 58%, #1b1718);
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: "EB Garamond", Georgia, serif;
 }
 .page-shell { position: relative; }
 .device-frame, .controls-panel, .knowledge-book, .access-panel, .locked-screen, .knowledge-entry, .player-access, .result-card {
@@ -216,3 +217,62 @@ body {
 .result-overlay.failure .result-card { background-color: #302020; background-image: repeating-linear-gradient(17deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px), linear-gradient(145deg, #50302e, #241c1c); }
 .locked-screen { background-color: #292421; background-image: repeating-linear-gradient(17deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px), linear-gradient(145deg, #51473e, #242020); }
 .result-mark, .result-overlay.failure .result-mark { text-shadow: none; }
+.knowledge-book summary strong { font-family: "Ruslan Display", "EB Garamond", Georgia, serif; }
+.exchange-arrow { cursor: pointer; outline: none; }
+.exchange-arrow circle { fill: #211a12; stroke: #f1d580; stroke-width: 2.5; }
+.exchange-arrow path { fill: none; stroke: #fff1b1; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.exchange-arrow:hover circle, .exchange-arrow:focus-visible circle { fill: #62472d; stroke: #fff0ae; stroke-width: 3; }
+.exchange-arrow:active circle { fill: #806138; }
+.sector.exchange-preview { stroke: #fff0ae; stroke-width: 4; }
+.wheel { touch-action: none; }
+.tile .sector { cursor: grab; }
+.wheel.is-dragging .sector { cursor: grabbing; }
+.wheel.is-dragging #exchange-arrows { visibility: hidden; }
+
+/* Colored slate and lightly illuminated inscriptions. */
+body {
+  background-color: #1d1c1d;
+  background-image: repeating-linear-gradient(8deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(145deg, #292729, #19191a 65%);
+}
+.device-frame, .controls-panel, .knowledge-book, .access-panel, .locked-screen, .knowledge-entry, .player-access, .result-card {
+  border-color: #625a50;
+  background-color: #29282a;
+  background-image: repeating-linear-gradient(17deg, #ffffff06 0 1px, transparent 1px 8px), linear-gradient(145deg, #343234, #232224);
+  box-shadow: inset 0 1px #ffffff12, inset 0 -2px #00000035, 0 6px 16px #0004;
+}
+.sector.color-elven { fill: #38352a; stroke: #8d8051; }
+.sector.color-tiefling { fill: #332c39; stroke: #80668b; }
+.sector.color-goblin { fill: #382a2d; stroke: #8f605e; }
+.sector.main-sector { stroke-width: 3; filter: none; }
+.sector:hover { filter: none; }
+.stone-grain { fill: url(#stone-grain); stroke: none; pointer-events: none; }
+.rune-mark { stroke: currentColor; stroke-width: 3.2; filter: drop-shadow(0 0 1.3px currentColor) drop-shadow(0 1px 1px #151212); }
+.rune-mark.color-elven, .knowledge-glyph.color-elven { color: #e8d48d; }
+.rune-mark.color-tiefling, .knowledge-glyph.color-tiefling { color: #d7afe5; }
+.rune-mark.color-goblin, .knowledge-glyph.color-goblin { color: #ed9990; }
+.knowledge-glyph { filter: drop-shadow(0 0 1px currentColor); }
+.hub, .hub-edge, .hub-center, .status-light, .lock-sigil { filter: none; box-shadow: none; text-shadow: none; }
+.hub-edge { fill: #272326; stroke: #746456; }
+.hub { stroke: #79667f; }
+.hub-mark { fill: #a65c59; }
+.hub-center, .status-light { fill: #c3ad70; background: #c3ad70; }
+.exchange-arrow circle { fill: #302c29; stroke: #948164; stroke-width: 1.7; }
+.exchange-arrow path { stroke: #e7d6a5; stroke-width: 2.4; }
+.exchange-arrow:hover circle, .exchange-arrow:focus-visible circle { fill: #494037; stroke: #d5bd85; }
+.sector.exchange-preview { stroke: #d5bd85; stroke-width: 4; }
+.reset-button, .check-button, .knowledge-action, .knowledge-action.secondary, .result-card button {
+  color: #e9e0d1;
+  border: 1px solid #6c6255;
+  background: repeating-linear-gradient(15deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(150deg, #3c3937, #292829);
+  box-shadow: inset 0 1px #ffffff12, inset 0 -2px #0004;
+}
+.check-button { border-color: #81734c; background-color: #363329; background-image: linear-gradient(145deg, #403c30, #2c2a28); }
+.knowledge-action { border-color: #76617e; background: linear-gradient(145deg, #39313e, #2a282c); }
+.knowledge-action.secondary { border-color: #81734c; background: linear-gradient(145deg, #403b2e, #2b2926); }
+.reset-button:hover, .check-button:hover, .knowledge-action:hover, .result-card button:hover {
+  border-color: #b6a47e;
+  color: #fff1d2;
+  background-color: #45403a;
+}
+.result-overlay.success .result-card { border-color: #8e7c4c; }
+.result-overlay.failure .result-card { border-color: #875b57; background: linear-gradient(145deg, #3c3031, #282425); }
