@@ -1,4 +1,4 @@
-import { forms, natures, powers, tones } from "./lore.js";
+import { forms, natures, powers, tones, encounter } from "./lore.js";
 
 export const slots = [0, 1, 2];
 export const key = (i, gm) => "ru.astral.children/" + (gm ? "keeper-" : "child-") + i;
@@ -52,11 +52,11 @@ export function change(metadata, actor, i, action, data = {}) {
     case "form":
       check(p.step === 1);
       return set({step: 2, form: pick(forms, data.form), look: forms[data.form].looks[0], stat: 0});
-    case "appearance":
-      check(p.step === 2 && forms[p.form].looks.includes(data.look));
+    case "appearance": case "edit":
+      check(p.step === (action === "edit" ? 4 : 2) && forms[p.form].looks.includes(data.look));
       check(Number.isInteger(data.score) && data.score >= 1 && data.score <= 30, "Значение характеристики от 1 до 30.");
       check(Number.isInteger(data.prof) && (data.prof === 0 || data.prof >= 2 && data.prof <= 6));
-      return set({step: 3, name: short(data.name, 24), note: short(data.note, 120), look: data.look,
+      return set({step: action === "edit" ? 4 : 3, name: short(data.name, 24), note: short(data.note, 120), look: data.look,
         tone: pick(tones, data.tone), stat: pick(forms[p.form].stats, data.stat), score: data.score, prof: data.prof});
     case "nature":
       check(p.step === 3);
@@ -69,9 +69,14 @@ export function change(metadata, actor, i, action, data = {}) {
       check(energy >= list[j].cost, "Пока не хватает энергии.");
       return set({learned: [...p.learned, j]});
     }
-    case "care":
+    case "care": {
       check(p.step === 4 && p.cared !== gm.rest);
-      return set({cared: gm.rest, care: pick(forms[p.form].care, data.care), love: Math.min(5, (p.love || 0) + 1)});
+      const die = Math.floor(Math.random()*20)+1;
+      const total = die + Math.floor((p.score-10)/2) + p.prof;
+      const gain = Math.min(5-bond, total>=15 ? 2 : 1);
+      return set({cared: gm.rest, care: pick(encounter(p,gm).care, data.care),
+        love: (p.love || 0) + gain, roll: {die,total,gain}});
+    }
     default: throw new Error("Действие недоступно.");
   }
 }

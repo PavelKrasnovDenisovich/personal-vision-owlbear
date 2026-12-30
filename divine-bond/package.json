@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build --configLoader runner && node scripts/prepare-pages.mjs",
     "preview": "vite preview --host 0.0.0.0"

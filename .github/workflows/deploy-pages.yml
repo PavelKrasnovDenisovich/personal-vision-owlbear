@@ -34,6 +34,7 @@ jobs:
             owlbear-extension/package-lock.json
             vision-extension/package-lock.json
             ring-puzzle/package-lock.json
+            divine-bond/package-lock.json
 
       - name: Install Party Book dependencies
         run: npm ci
@@ -65,12 +66,22 @@ jobs:
         env:
           PAGES_BASE_PATH: /${{ github.event.repository.name }}/puzzle/
 
+      - name: Build Children of the Astral
+        working-directory: divine-bond
+        env:
+          PAGES_BASE_PATH: /${{ github.event.repository.name }}/bond/
+        run: |
+          npm ci
+          npm test
+          npm run build
+
       - name: Assemble Pages site
         run: |
-          mkdir -p site/vision site/puzzle
+          mkdir -p site/vision site/puzzle site/bond
           cp -R owlbear-extension/dist/. site/
           cp -R vision-extension/dist/. site/vision/
           cp -R ring-puzzle/dist/. site/puzzle/
+          cp -R divine-bond/dist/. site/bond/
           touch site/.nojekyll
 
       - name: Verify assembled extension versions
@@ -84,6 +95,14 @@ jobs:
           }
           for (const path of ["site/vision/background.html", "site/vision/audio.html", "site/vision/footsteps.wav", "site/vision/viewer.html", "site/vision/light-marker.svg", "site/puzzle/index.html", "site/puzzle/puzzle-icon.svg", "site/puzzle/build-info.json"]) {
             if (!existsSync(path)) throw new Error(`Missing deployment file: ${path}`);
+          }
+          const bond = JSON.parse(readFileSync("site/bond/manifest.json", "utf8"));
+          const prefix = "/" + process.env.GITHUB_REPOSITORY.split("/")[1] + "/bond/";
+          if (bond.version !== "0.1.0" || bond.action.popover !== prefix + "index.html" || bond.action.icon !== prefix + "egg.svg") {
+            throw new Error("Unexpected bond version or manifest paths");
+          }
+          for (const file of ["index.html", "egg.svg", "portraits.png"]) {
+            if (!existsSync("site/bond/" + file)) throw new Error("Missing bond file: " + file);
           }
           const buildInfo = JSON.parse(readFileSync("site/puzzle/build-info.json", "utf8"));
           if (buildInfo.id !== process.env.GITHUB_SHA) throw new Error(`Unexpected puzzle build ID: ${buildInfo.id}`);

@@ -37,7 +37,7 @@ function render() {
   else if (!state) body = view.waiting();
   else if (!p.step) body = view.egg(i);
   else if (p.step===1) body = view.chooseForm();
-  else if (p.step===2) body = view.appearance({...p,...draft});
+  else if (p.step===2 || (p.step===4 && pending==="edit")) body = view.appearance({...p,...draft});
   else if (p.step===3) body = view.nature(p);
   else body = view.profile(state,tab,pending);
   app.innerHTML = view.header()+"<main>"+body+"</main>";
@@ -49,6 +49,7 @@ async function commit(i, action, data) {
   try {
     await save(i,action,data);
     pending = undefined;
+    draft = undefined;
     if (action==="assign") {
       selected={};
       notify(demo ? "Яйцо назначено. Нажмите «Открыть за игрока»." : "Яйцо назначено.");
@@ -126,10 +127,11 @@ app.addEventListener("input",e=>{
 });
 app.addEventListener("submit",e=>{
   e.preventDefault();
-  if (e.target.id==="appearance") commit(mySlot(),"appearance",formValues(e.target));
+  if (e.target.id==="appearance") commit(mySlot(),pending==="edit"?"edit":"appearance",formValues(e.target));
 });
 function play(id) {
   if (!demo) return;
+  document.querySelector("#notice").textContent="";
   resetUI();
   impersonate(id);
   render();
@@ -154,7 +156,8 @@ app.addEventListener("click",e=>{
     case "manage": managed=j; break;
     case "assign": commit(j,cmd,{owner:selected[j]}); return;
     case "confirm": pending=value; break;
-    case "cancel": pending=undefined; break;
+    case "edit": pending="edit"; break;
+    case "cancel": pending=draft=undefined; break;
     case "buy": pending=j; break;
     case "tab": tab=j; pending=undefined; window.scrollTo(0,0); break;
     case "zoom": document.querySelector("dialog").showModal(); return;

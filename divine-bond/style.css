@@ -42,7 +42,7 @@ p {color:var(--soft);margin:10px 0}
 button,input,select {font:inherit;color:inherit;min-width:0}
 button {border:none;background:none;cursor:pointer;padding:0;transition:border-color .15s,background-color .15s,filter .18s}
 button:disabled,select:disabled {opacity:.52;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible,label:has(input:focus-visible) {outline:2px solid var(--gold);outline-offset:3px}
+button:focus-visible,input:focus-visible,select:focus-visible,label:has(input[type=radio]:focus-visible) {outline:2px solid var(--gold);outline-offset:3px}
 input,select {display:block;width:100%;margin-top:5px;border:1px solid #514961;background:#0e0e1e;border-radius:7px;padding:9px 12px;min-height:42px}
 input::placeholder {color:#837e99}
 input,select,button {font-size:15px;line-height:1.35}
@@ -107,7 +107,7 @@ main>.plain+.title {margin-top:0}
 #hold.touch {transform:scale(calc(1 + .055*var(--glow)))}
 .piece,.cracks {position:absolute;inset:0;pointer-events:none}
 .piece {transition:transform .65s ease-in,opacity .65s}
-.piece .art {mask-image:radial-gradient(ellipse 52% 66%,black 68%,transparent 90%)}
+.piece .art {mask-image:radial-gradient(ellipse 50% 50%,black 81%,transparent 100%)}
 .left {clip-path:polygon(0 0,50% 0,41% 12%,44% 20%,39% 26%,47% 34%,42% 39%,50% 47%,56% 56%,48% 62%,54% 74%,47% 79%,51% 100%,0 100%)}
 .right {clip-path:polygon(49.6% 0,40.6% 12%,43.6% 20%,38.6% 26%,46.6% 34%,41.6% 39%,49.6% 47%,55.6% 56%,47.6% 62%,53.6% 74%,46.6% 79%,50.6% 100%,100% 100%,100% 0)}
 .cracks {fill:none;stroke:#fffde3;stroke-width:1;stroke-dasharray:1;stroke-dashoffset:1;filter:drop-shadow(0 0 2px #ffc471);transition:opacity .3s}

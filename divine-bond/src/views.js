@@ -1,4 +1,4 @@
-import { forms, natures, looks, powers, stages, tones } from "./lore.js";
+import { forms, natures, looks, powers, stages, tones, encounter } from "./lore.js";
 import { bonus, slots } from "./model.js";
 import { actor, demo, slot } from "./store.js";
 
@@ -71,7 +71,7 @@ export function manage(i, confirm) {
       <p>${esc(p.note)}</p><p>${powers(p).filter((_,j)=>!j||p.learned.includes(j)).map(node=>node.title).join(" · ")}</p></div></div>` : ""}
     <div class="line"><span>${icon("gem")} Энергия · ${energy}</span>${button("energy","+1 за задание",i,"secondary",gm.energy>=99)}</div>
     <div class="line"><span>${icon("heart")} Привязанность · ${bond}/5</span>${button("love","+1 за отыгрыш",i,"secondary",bond>=5)}</div>
-    <div class="line"><span>${p.cared===gm.rest?"Забота проявлена":"Забота доступна после рождения"}</span>${button("rest","Новый привал",i,"secondary",p.cared!==gm.rest)}</div>
+    <div class="line"><span>${p.cared===gm.rest?"Забота проявлена":p.step===4?"Забота доступна":"Забота доступна после рождения"}</span>${button("rest","Новый привал",i,"secondary",p.cared!==gm.rest)}</div>
     ${confirm ? `<p>${confirm==="reset"?"Обнулить развитие и вернуть яйцо в исходное состояние? Носитель сохранится.":"Отвязать носителя? Следующий игрок продолжит с тем же существом."}</p>
       <div class="actions">${button("cancel","Отмена","","plain")}${button(confirm,"Подтвердить",i,"danger")}</div>`
     : `<div class="actions">${gm.owner?button("confirm","Отвязать игрока","release","plain"):""}${button("confirm","Сбросить яйцо","reset","danger")}</div>`}
@@ -83,7 +83,7 @@ export function waiting() {
 export function egg(i) {
   return title("Яйцо "+roman[i]+" · Первое касание", "Пробуждение", "Сквозь скорлупу вы чувствуете слабый пульс. Он подстраивается под ваш.") +
     `<div class="altar"><div class="orbit"></div><button id="hold" aria-label="Удерживайте яйцо три секунды">
-    <span class="piece left">${art()}</span><span class="piece right">${art()}</span>
+    <span class="piece left">${art(0,[0,2,1][i])}</span><span class="piece right">${art(0,[0,2,1][i])}</span>
     <svg viewBox="0 0 100 100" class="cracks" aria-hidden="true">
       <path pathLength="1" d="M50 47 42 39 47 34 39 26 44 20 41 12M42 39 35 40 27 34"/>
       <path pathLength="1" d="M50 47 56 56 48 62 54 74 47 79 50 96M54 74 65 71 74 78"/>
@@ -103,7 +103,8 @@ export function chooseForm() {
 
 export function appearance(p) {
   const f = forms[p.form];
-  return title("Шаг 2 из 3 · "+f.name, "Придайте ему облик") +
+  const edit = p.step === 4;
+  return title((edit ? "" : "Шаг 2 из 3 · ")+f.name, edit ? "Облик и характеристики" : "Придайте ему облик") +
     `<form id="appearance" class="split">
       <section class="card portrait"><div id="preview">${art(p.look,p.tone)}</div>
         <div class="wrap">${f.looks.map(j=>`<label class="chip"><input type="radio" name="look" value="${j}" ${j===p.look?"checked":""}>${looks[j]}</label>`).join("")}</div>
@@ -117,7 +118,7 @@ export function appearance(p) {
         <label>Бонус владения навыком<select name="prof">${[0,2,3,4,5,6].map(n=>option(n,n?"+"+n:"Нет владения",p.prof??0)).join("")}</select></label>
         <div id="calculation">${calculate({...p,score:p.score??14,prof:p.prof??0})}</div>
         <p class="small">Для проверок связи в этой кампании. Возьмите значения из листа героя.</p>
-        <div class="actions">${button("back","← Назад","","plain")}<button class="primary">К природе →</button></div>
+        <div class="actions">${button(edit?"cancel":"back","← Назад","","plain")}<button class="primary">${edit?"Сохранить":"К природе →"}</button></div>
       </section>
     </form>`;
 }
@@ -128,7 +129,7 @@ export function calculate(p) {
 export function nature(p) {
   return title("Шаг 3 из 3 · Природа", "Какой дар пробудится?", "Выберите первую силу. Менять природу после рождения можно только сбросом яйца у мастера.")+
     `<div class="grid">${natures.map((n,i)=>`<button class="card form" data-cmd="nature" data-value="${i}">
-      ${art(p.look, [2,3,1][i])}<h2>${n.name}</h2><strong>${n.gift[0]}</strong><p>${n.gift[1]}</p>
+      ${art(p.look, p.tone)}<h2>${n.name}</h2><strong>${n.gift[0]}</strong><p>${n.gift[1]}</p>
       <div class="stat">Будущие силы<br>${n.path.map(a=>a[0]).join(" · ")}</div>
       <span class="link">Установить связь →</span></button>`).join("")}</div>${button("back","← Назад","","plain")}`;
 }
@@ -159,6 +160,7 @@ export function profile(state, tab, pending) {
   const {p, gm, bond, energy} = state;
   const f = forms[p.form], n = natures[p.nature];
   const available = p.cared !== gm.rest;
+  const scene = encounter(p,gm);
   return `<nav>${["Моя связь","Древо сил","Забота"].map((s,i)=>button("tab",icon(["egg","tree","heart"][i])+s,i,i===tab?"current":"")).join("")}</nav>
     <div class="meters">${[["gem","Энергия",energy,gm.energy],["heart","Привязанность",bond,5]].map(([symbol,label,value,max])=>`
       <div><div class="line"><span>${icon(symbol)} ${label}</span><b>${value} / ${max}</b></div><div class="track"><div style="width:${100*value/max}%"></div></div></div>`).join("")}</div>
@@ -167,6 +169,7 @@ export function profile(state, tab, pending) {
       <button class="zoom" data-cmd="zoom" aria-label="Рассмотреть облик">${art(p.look,p.tone)}</button>
       <h1>${childName(p)}</h1><p>${[f.name, p.name && looks[p.look], n.name].filter(Boolean).join(" · ")}</p>
       ${p.note?`<p class="note">${esc(p.note)}</p>`:""}
+      ${button("edit","Изменить облик и характеристики","","plain")}
       </section>
       ${tab===0 ? `<section class="details"><div class="kicker">Первая сила · раз за долгий отдых</div>
         ${powerCard(0,powers(p),state)}
@@ -175,9 +178,10 @@ export function profile(state, tab, pending) {
         <p class="small">Мать даёт энергию за задания. Тратьте её в древе сил. Забота на привалах укрепляет привязанность.</p>
         ${button("tab","Открыть древо сил →",1,"primary")}</section>`
       : `<section class="card ritual care"><div class="kicker">У костра</div><h2>${available?"Прислушайтесь":"Отклик"}</h2>
-        <p class="story">${available ? f.sign : f.care[p.care][1]}</p>
-        ${available ? f.care.map(([label],j)=>button("care",label,j,"secondary")).join("") : ""}
-        <p class="small">${available ? bond===5?"Ваша связь достигла предела.":"Любой выбор даёт +1 к привязанности. Одна сцена за привал." : "Новая сцена откроется, когда мастер объявит следующий привал."}</p></section>`}
+        <p class="story">${available ? scene.sign : scene.care[p.care][1]}</p>
+        ${available ? scene.care.map(([label],j)=>button("care",label,j,"secondary")).join("") :
+          p.roll ? `<p>На кубике ${p.roll.die} · Итог ${p.roll.total}<br><b>Привязанность +${p.roll.gain}</b></p>` : ""}
+        <p class="small">${available ? bond===5?"Ваша связь достигла предела.":`Проверка связи · 1к20 ${bonus(p)[1]}. Любой выбор даёт +1 к привязанности, при результате 15 и выше вы получаете +2. Максимум 5.` : "Новая сцена откроется, когда мастер объявит следующий привал."}</p></section>`}
     </div><dialog><button data-cmd="close" aria-label="Закрыть">×</button>${art(p.look,p.tone)}<h2>${childName(p)}</h2></dialog>`}`;
 }
 

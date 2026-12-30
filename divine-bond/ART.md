@@ -1,0 +1,10 @@
+# Иллюстрация для «Детей Астрала»
+
+Встроенный ImageGen, один атлас [public/portraits.png](public/portraits.png). Отдельные портреты отображаются через CSS.
+
+## Запрос
+
+Create a single square 3 by 3 game art sprite atlas of nine polished hand-painted dark fantasy RPG inventory portraits. EXACT 3 equal columns and 3 equal rows of square cells edge to edge, NO frames, NO dividing lines, NO letters, NO typography. In every cell one single beautiful object fully visible and centered, edges fading into uniform very dark midnight indigo (#0b0c19), deep velvet shadows, soft halo of stardust. Keep 10 percent empty breathing room around each. Elegant luminous painterly fantasy realism with crisp silhouettes, rich textures, silver rim light, glowing magical details, sparse gold filigree. The nine cells must be visually distinct.
+Top row from left to right: 1) A single symmetrical upright mysterious smooth midnight-purple divine EGG floating alone with intricate slender gold veins and a bright glowing violet star-shaped jewel at its core, perfectly egg-shaped, unbroken, no stand. 2) an adorable newborn white and lilac fluffy fox with luminous blue eyes, huge ears, small gold antlers, and a curled bushy tail. 3) an adorable sitting baby teal-black dragon hatchling with small wings and gold eyes.
+Middle row from left to right: 4) A brilliant swirling blue-white wisp flame with a translucent cyan spirit core, alone. 5) glowing crimson and gold sun orb with fiery wisps emitting golden sparks, alone. 6) a living black obsidian clawed forearm with glowing violet veins from elbow to fingertips, diagonal, isolated.
+Bottom row from left to right: 7) ornate living dark knight breastplate with pauldrons, golden trim and a turquoise central gem, no wearer. 8) a single elegant curved living sword with a bright red crystal blade, tilted diagonal, full weapon. 9) a complex gold pendant holding an iridescent emerald eye gem suspended on a chain. All 9 cells equal size. No platform, no extra objects.
