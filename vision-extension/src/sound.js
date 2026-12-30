@@ -4,7 +4,7 @@ import { stableId } from "./native-vision.js";
 export const SOUNDS = "ru.codex.personal-vision/sounds";
 const MARK = "ru.codex.personal-vision/sound-marker";
 
-export async function emitSound(state, { sourceId, point, radiusCells }) {
+export async function emitSound(state, { sourceId, point, radiusCells, continuous = false, clip = "steps" }) {
   const [items, dpi, metadata] = await Promise.all([
     OBR.scene.items.getItems(), OBR.scene.grid.getDpi(), OBR.scene.getMetadata(),
   ]);
@@ -13,45 +13,91 @@ export async function emitSound(state, { sourceId, point, radiusCells }) {
   if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) {
     return OBR.notification.show("Источник звука не найден.", "WARNING");
   }
+  if (continuous && !source) return OBR.notification.show("Выберите токен для постоянного звука.");
   const radius = Math.max(1, Math.min(200, Number(radiusCells) || 8));
   const heard = Object.values(state.assignments || {}).filter(entry => {
     const listener = items.find(item => item.id === entry.tokenId)?.position;
     return listener && Math.hypot(listener.x - position.x, listener.y - position.y) <= radius * dpi;
   }).map(entry => entry.playerId);
-  const sound = { position: { ...position }, radius, heard, time: Date.now(), name: source?.name || "Точка на карте" };
-  await OBR.scene.setMetadata({ [SOUNDS]: { ...metadata[SOUNDS], [crypto.randomUUID()]: sound } });
+  const sound = { continuous, clip, sourceId: sourceId || null, hidden: source?.visible === false, position: { ...position }, radius, heard, time: Date.now(), name: source?.name || "Точка на карте" };
+  await OBR.scene.setMetadata({ [SOUNDS]: { ...metadata[SOUNDS], [continuous ? "loop-" + sourceId : crypto.randomUUID()]: sound } });
   OBR.notification.show(heard.length ? "Звук отмечен. Персонажей в радиусе — " + heard.length : "Звук отмечен. В радиусе нет привязанных персонажей.");
 }
 
-async function playTone() {
-  try {
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (Context) {
-      const audio = new Context();
-      // Autoplay may leave resume pending forever.
-      window.setTimeout(() => audio.close().catch(() => {}), 1600);
-      await audio.resume();
-      if (audio.state === "running") {
-        const oscillator = audio.createOscillator();
-        const gain = audio.createGain();
-        oscillator.type = "sine";
-        oscillator.frequency.setValueAtTime(520, audio.currentTime);
-        oscillator.frequency.linearRampToValueAtTime(680, audio.currentTime + 0.11);
-        gain.gain.setValueAtTime(0.0001, audio.currentTime);
-        gain.gain.linearRampToValueAtTime(0.055, audio.currentTime + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.22);
-        oscillator.connect(gain);
-        gain.connect(audio.destination);
-        oscillator.start();
-        oscillator.stop(audio.currentTime + 0.23);
-
-      } else {
-        await audio.close();
-      }
+// A hidden source is absent from some players' item snapshots. Mirror only
+// its audible position so those players can still receive nearby pulses.
+export async function syncHiddenSources(sounds, items) {
+  const sources = new Map(items.map(item => [item.id, item]));
+  let changed = false;
+  const next = { ...sounds };
+  for (const [id, sound] of Object.entries(next)) {
+    if (!sound.continuous) continue;
+    const source = sources.get(sound.sourceId);
+    if (!source) {
+      delete next[id];
+      changed = true;
+      continue;
     }
-  } catch (error) {
-    console.debug("Звуковой сигнал браузера недоступен", error);
+    const hidden = source.visible === false;
+    if (Boolean(sound.hidden) !== hidden || (hidden && (sound.position.x !== source.position.x || sound.position.y !== source.position.y))) {
+      next[id] = { ...sound, hidden, position: source.position };
+      changed = true;
+    }
   }
+  if (changed) await OBR.scene.setMetadata({ [SOUNDS]: next });
+}
+
+const playing = new Map();
+let warned = false;
+
+function stopClip(id) {
+  const audio = playing.get(id);
+  if (!audio) return;
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  playing.delete(id);
+}
+
+function playClip(id, sound) {
+  const url = sound.clip && sound.clip !== "steps" ? sound.clip : new URL("./footsteps.wav", location.href).href;
+  if (!url.startsWith("https://") && !url.startsWith(location.origin + "/")) return;
+  const previous = playing.get(id);
+  if (previous?.src === url) return;
+  stopClip(id);
+  const audio = new Audio(url);
+  audio.loop = Boolean(sound.continuous);
+  audio.volume = 0.55;
+  playing.set(id, audio);
+  audio.onended = () => { if (playing.get(id) === audio) playing.delete(id); };
+  audio.play().catch(error => {
+    if (playing.get(id) !== audio) return;
+    if (!warned) {
+      warned = true;
+      OBR.notification.show(error.name === "NotAllowedError" ?
+        "Для слышимых шагов разрешите автовоспроизведение звука в браузере для Owlbear." :
+        "Не удалось воспроизвести запись. Проверьте адрес аудиофайла.", "WARNING");
+    }
+    playing.delete(id);
+  });
+}
+
+// A one-shot keeps its original audience. A loop follows its source and
+// recomputes distance to the listener whenever either token moves.
+export function audibleSounds(sounds, items, assignment, playerId, gm, dpi) {
+  const byId = new Map(items.map(item => [item.id, item.position]));
+  const listener = byId.get(assignment?.tokenId);
+  const audible = {};
+  for (const [id, sound] of Object.entries(sounds || {})) {
+    if (!sound.continuous) {
+      if (gm || sound.heard?.includes(playerId)) audible[id] = sound;
+      continue;
+    }
+    const position = byId.get(sound.sourceId) || (sound.hidden ? sound.position : null);
+    if (!position || (!gm && (!listener || Math.hypot(listener.x-position.x, listener.y-position.y) > dpi*sound.radius))) continue;
+    audible[id] = { ...sound, position };
+  }
+  return audible;
 }
 
 const duration = 3000;
@@ -67,16 +113,20 @@ export function resetSounds() {
   generation++;
   clearTimeout(timer);
   known = null;
+  for (const id of playing.keys()) stopClip(id);
 }
 
 export function syncSounds(sounds, playerId, gm, dpi) {
   const revision = ++generation;
   clearTimeout(timer);
   const recent = Object.entries(sounds || {}).filter(([, s]) =>
-    Date.now() < s.time + duration && (gm || s.heard.includes(playerId)));
+    s.continuous || Date.now() < s.time + duration);
+  for (const id of playing.keys()) if (!sounds?.[id]) stopClip(id);
+  if (!gm) for (const [id, sound] of recent) {
+    if (sound.continuous || !known?.has(id)) playClip(id, sound);
+  }
   if (!gm && known && recent.some(([id]) => !known.has(id))) {
     OBR.notification.show("Вы слышите звук.", "INFO");
-    void playTone();
   }
   known = new Set(recent.map(([id]) => id));
   const waves = recent.flatMap(([id, sound]) => [0, 1, 2].map(index => ({
@@ -85,7 +135,7 @@ export function syncSounds(sounds, playerId, gm, dpi) {
   async function frame(first) {
     if (revision !== generation) return;
     const now = Date.now();
-    const active = waves.filter(w => now < w.sound.time + duration);
+    const active = waves.filter(w => w.sound.continuous || now < w.sound.time + duration);
     const ids = new Set(active.map(w => w.id));
     if (first) {
       const current = await OBR.scene.local.getItems(i => i.metadata?.[MARK]);
@@ -108,7 +158,9 @@ export function syncSounds(sounds, playerId, gm, dpi) {
     await OBR.scene.local.updateItems([...ids], drafts => {
       for (const draft of drafts) {
         const { sound, index } = byId.get(draft.id);
-        const t = (now - sound.time - index * 350) / (duration - 700);
+        draft.position = sound.position;
+        const elapsed = Math.max(0, now - sound.time);
+        const t = ((sound.continuous ? elapsed % 4000 : elapsed) - index * 350) / (duration - 700);
         const radius = dpi * (0.18 + Math.min(sound.radius, 2.5) * Math.max(0, Math.min(1,t)));
         draft.points = circle.map(p => ({ x: p.x * radius, y: p.y * radius }));
         draft.style.strokeOpacity = t < 0 || t >= 1 ? 0 : 0.9 * (1-t);

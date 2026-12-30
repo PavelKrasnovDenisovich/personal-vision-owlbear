@@ -1,6 +1,6 @@
 import OBR, { buildCurve, buildImage, buildLabel } from "@owlbear-rodeo/sdk";
 import { wallLayout, footprint, isPortal, midpoint, obstructed, pointsOf } from "./geometry.js";
-import { stableId, visionLights } from "./native-vision.js";
+import { ambientPhase, stableId, visionLights } from "./native-vision.js";
 
 const CONTROL = "ru.codex.personal-vision/portal";
 const QUICK = "ru.codex.personal-vision/quick";
@@ -76,6 +76,8 @@ export function beginQuick(request, redraw) {
   redraw();
 }
 
+export function quickAmbient() { return quick?.ambient; }
+
 export async function syncQuick(state, items, dpi) {
   if (!quick && !quickVisible) return;
   const old = await OBR.scene.local.getItems(i => i.metadata?.[QUICK]);
@@ -87,7 +89,7 @@ export async function syncQuick(state, items, dpi) {
     const active = assignment || state.assignments?.[tokenId];
     if (token && active) {
       const segments = wallLayout(state.walls || {}, dpi).segments;
-      const lights = visionLights({ ...state, ambient: ambient || state.ambient }, active, items, dpi, segments);
+      const lights = visionLights({ ...state, ambient: ambientPhase(ambient || state.ambient, state.ambientStart, state.frameTime).ambient }, active, items, dpi, segments);
       for (const light of lights) {
         if (light.lightType !== "PRIMARY") continue;
         const color = light.metadata.sourceKey.startsWith("vision/") ? "#6de7e0" : "#ffd37a";

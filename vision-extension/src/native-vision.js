@@ -82,6 +82,12 @@ export function lightPhase(profile, now) {
   return { lit: Math.floor(elapsed / ms) % 2 === 0, next: now + ms - elapsed % ms };
 }
 
+export function ambientPhase(mode, start, now) {
+  if (!["blink1", "blink5", "blink10"].includes(mode)) return { ambient: mode || "bright", next: Infinity };
+  const phase = lightPhase({ blinkSeconds: Number(mode.slice(5)), blinkStart: start }, now);
+  return { ambient: phase.lit ? "bright" : "dark", next: phase.next };
+}
+
 export function visionLights(state, active, sceneItems, cellSize, segments) {
   const desired = [];
   if (active && active.mode !== "blind") {

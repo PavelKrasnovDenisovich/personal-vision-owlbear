@@ -1,9 +1,9 @@
 import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
-import { lightPhase, stableId, syncNativeVision } from "./native-vision.js";
-import { emitSound, resetSounds, SOUNDS, syncSounds } from "./sound.js";
-import { beginQuick, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
+import { ambientPhase, lightPhase, stableId, syncNativeVision } from "./native-vision.js";
+import { audibleSounds, emitSound, resetSounds, SOUNDS, syncHiddenSources, syncSounds } from "./sound.js";
+import { beginQuick, quickAmbient, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
 import { DRAWN, RECORD, guides, guideId, sceneState, isPortal } from "./geometry.js";
 
 const EXTENSION_ID = "ru.codex.personal-vision";
@@ -297,7 +297,7 @@ OBR.onReady(async () => {
             await OBR.scene.setMetadata({ [STATE_KEY]: state, [RECORD + id]: null });
             return;
           }
-          if (field === "ambient") state.ambient = value;
+          if (field === "ambient") { state.ambient = value; state.ambientStart = Date.now(); }
           else if (["assignments", "gmReveal", "lights", "walls"].includes(field) && id) {
             state[field] ||= {};
             if (value === null) delete state[field][id];
@@ -347,7 +347,7 @@ OBR.onReady(async () => {
           previousTool = await OBR.tool.getActiveTool();
           await OBR.tool.activateTool(USE_TOOL);
           await OBR.tool.activateMode(USE_TOOL, USE_TOOL + "/click");
-          pendingRadius = data.radiusCells;
+          pendingRadius = { radiusCells: data.radiusCells, clip: data.clip };
           await OBR.popover.close(EXTENSION_ID + "/manager");
           OBR.notification.show("Нажмите на карту в месте звука. Esc отменяет выбор.");
         } else if (data.action === "toggle") {
@@ -457,10 +457,10 @@ OBR.onReady(async () => {
     cursors: [{ cursor: "pointer", filter: { activeTools: [USE_TOOL] } }],
     onToolClick(_, event) {
       if (gm && pendingRadius) {
-        const radiusCells = pendingRadius;
+        const options = pendingRadius;
         pendingRadius = null;
         enqueue(async () => {
-          await sendSignal({ radiusCells, point: event.pointerPosition });
+          await sendSignal({ ...options, point: event.pointerPosition });
           await restoreTool();
         });
       } else {
@@ -498,20 +498,27 @@ OBR.onReady(async () => {
       const frameTime = Date.now();
       const state = { ...wallCache, frameTime };
       clearTimeout(blinkTimer);
-      let next = Infinity;
+      const scenePhase = ambientPhase(state.ambient, state.ambientStart, frameTime);
+      const viewPhase = ambientPhase(preview?.ambient || state.ambient, state.ambientStart, frameTime);
+      const quickPhase = ambientPhase(quickAmbient(), state.ambientStart, frameTime);
+      let next = Math.min(scenePhase.next, viewPhase.next, quickPhase.next);
+      state.ambient = scenePhase.ambient;
       for (const profile of Object.values(state.lights || {}))
         next = Math.min(next, lightPhase(profile, frameTime).next);
       if (Number.isFinite(next)) blinkTimer = setTimeout(redraw, Math.max(1, next - Date.now()));
       const effectiveId = preview ? preview.playerId || state.assignments?.[preview.assignment?.tokenId]?.playerId : playerId;
-      const viewState = preview?.ambient ? { ...state, ambient: preview.ambient } : state;
-      const sounds = JSON.stringify(metadata[SOUNDS] || {});
+      const viewState = { ...state, ambient: viewPhase.ambient };
+      const listener = preview?.assignment || Object.values(state.assignments || {}).find(a => a.playerId === effectiveId);
+      const audible = audibleSounds(metadata[SOUNDS], items, listener, effectiveId, gm && !preview, cellSize);
+      const sounds = JSON.stringify([cellSize, audible]);
       if (sounds !== lastSounds) {
         try {
-          await syncSounds(metadata[SOUNDS], effectiveId, gm && !preview, cellSize);
+          await syncSounds(audible, effectiveId, gm && !preview, cellSize);
           lastSounds = sounds;
         } catch (error) { console.warn("Не удалось обновить отметки звука", error); }
       }
       if (gm) {
+        if (metadata[SOUNDS]) await syncHiddenSources(metadata[SOUNDS], items);
         const deletedMarkers = Object.entries(state.lights || {}).filter(([id, light]) =>
           light.marker && !items.some(item => item.id === id));
         if (deletedMarkers.length) {

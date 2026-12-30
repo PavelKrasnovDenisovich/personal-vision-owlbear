@@ -90,8 +90,8 @@ function render() {
   ).join("");
   const traces = Object.entries(sounds).sort((a,b) => b[1].time - a[1].time).map(([id, sound]) =>
     `<article class="saved-row"><div class="row-title"><strong>🔊 ${esc(sound.name)}</strong><span>${new Date(sound.time).toLocaleTimeString("ru-RU")}</span></div>
-      <div class="row-meta">Радиус ${sound.radius} кл. · В радиусе ${sound.heard.length} · x ${Math.round(sound.position.x)}, y ${Math.round(sound.position.y)}</div>
-      <div class="row-buttons"><button class="danger" data-remove-sound="${esc(id)}">Убрать след</button></div></article>`
+      <div class="row-meta">Радиус ${sound.radius} кл. · ${sound.continuous ? "Постоянный источник" : "При сигнале услышали: " + sound.heard.length}</div>
+      <div class="row-buttons"><button class="danger" data-remove-sound="${esc(id)}">${sound.continuous ? "Остановить" : "Убрать след"}</button></div></article>`
   ).join("");
 
   root.innerHTML = `<main class="panel">
@@ -99,7 +99,7 @@ function render() {
     <section class="notice"><strong>Персональный обзор Owlbear</strong><span>Каждому игроку нужно добавить и включить расширение в Owlbear. Отправь им эту ссылку: <a href="${esc(playerInstallUrl)}" target="_blank" rel="noreferrer">${esc(playerInstallUrl)}</a></span><span>Свет и стены — нативные объекты Dynamic Fog; Owlbear сам привязывает их к токену и пересчитывает при движении и масштабировании.</span></section>
     <section class="section ambient-section"><div><strong>Fog of War для игроков</strong><p>Управление заливкой меняет сцену для всей комнаты. Для личного просмотра мастера используйте отдельную кнопку ниже.</p></div><button id="toggle-fog">${fogFilled ? "Убрать заливку тумана" : "Заполнить сцену туманом"}</button></section>
     <section class="section ambient-section"><div><strong>Вид мастера</strong><p>Показывает всю карту только у вас. Игроки продолжают видеть свои области через туман.</p></div><button id="toggle-gm-reveal">${roomState.gmReveal?.[gmPlayerId] ? "Вернуть туман мастеру" : "Показать всю карту мастеру"}</button></section>
-    <section class="section ambient-section"><label>Освещение сцены<select id="ambient-select"><option value="bright" ${roomState.ambient === "bright" ? "selected" : ""}>Сцена освещена · обычное зрение</option><option value="dark" ${roomState.ambient === "dark" ? "selected" : ""}>Темнота · без тёмного зрения видны только источники света</option></select></label><button id="save-ambient">Сохранить освещение сцены</button></section>
+    <section class="section ambient-section"><label>Освещение сцены<select id="ambient-select"><option value="bright" ${roomState.ambient === "bright" ? "selected" : ""}>Сцена освещена · обычное зрение</option><option value="dark" ${roomState.ambient === "dark" ? "selected" : ""}>Темнота · без тёмного зрения видны только источники света</option>${[1,5,10].map(n => `<option value="blink${n}" ${roomState.ambient === "blink"+n ? "selected" : ""}>Мигание сцены · ${n} с света / ${n} с темноты</option>`).join("")}</select></label><button id="save-ambient">Сохранить освещение сцены</button></section>
     <section class="section"><div class="section-head"><div><h2>Токен и игрок</h2><p>Один игрок и один токен могут быть связаны только один раз.</p></div></div>
       <label>Игрок<select id="player-select"><option value="">Выбери игрока</option>${playerOptions}</select></label>
       <label>Токен на карте<select id="token-select"><option value="">Выбери токен персонажа</option>${tokenOptions}</select></label>
@@ -124,6 +124,9 @@ function render() {
       <div class="saved-list">${lights || `<div class="empty">Источников света пока нет.</div>`}</div>
     </section>
     <section class="section"><div class="section-head"><div><h2>Звуки</h2><p>Волны расходятся от источника и исчезают через три секунды. Звук проходит сквозь стены. Его услышат и ослеплённые персонажи.</p></div></div>
+      <label>Режим<select id="sound-mode"><option value="once">Разовый сигнал</option><option value="loop">Постоянный · следует за токеном</option></select></label>
+      <label>Запись<select id="sound-clip"><option value="steps">Шаги</option><option value="url">Своя запись по ссылке</option></select></label>
+      <label id="sound-url-label">Прямая HTTPS-ссылка на MP3, WAV или OGG<input id="sound-url" type="url"></label>
       <label>Источник<select id="sound-source"><option value="">Выбери существо или предмет</option>${objectOptions}</select></label>
       <label>Радиус слышимости, клетки<input id="sound-radius" type="number" min="1" max="200" value="8"></label>
       <div class="two-fields"><button class="primary" id="emit-sound">Издать звук</button><button id="sound-point">Указать точку на карте</button></div>
@@ -183,12 +186,30 @@ function render() {
     await persist("lights", itemId, light);
   };
   const radius = () => Math.max(1, clamp(root.querySelector("#sound-radius").value));
+  const audioOptions = () => {
+    const continuous = root.querySelector("#sound-mode").value === "loop";
+    const custom = root.querySelector("#sound-clip").value === "url";
+    const url = root.querySelector("#sound-url").value.trim();
+    if (custom && !/^https:\/\/[^\s]+$/i.test(url)) {
+      OBR.notification.show("Введите прямую HTTPS-ссылку на запись.", "WARNING");
+      return null;
+    }
+    return { continuous, clip: custom ? url : "steps", radiusCells: radius() };
+  };
+  const updateSoundForm = () => {
+    const loop = root.querySelector("#sound-mode").value === "loop";
+    root.querySelector("#sound-point").disabled = loop;
+    root.querySelector("#emit-sound").textContent = loop ? "Включить на токене" : "Издать звук";
+    root.querySelector("#sound-url-label").hidden = root.querySelector("#sound-clip").value !== "url";
+  };
+  root.querySelector("#sound-mode").onchange = root.querySelector("#sound-clip").onchange = updateSoundForm;
   root.querySelector("#emit-sound").onclick = () => {
     const sourceId = root.querySelector("#sound-source").value;
     if (!sourceId) return OBR.notification.show("Выбери источник звука или укажи точку на карте.");
-    return command("emit", { sourceId, radiusCells: radius() });
+    const options = audioOptions();
+    if (options) return command("emit", { sourceId, ...options });
   };
-  root.querySelector("#sound-point").onclick = () => command("point", { radiusCells: radius() });
+  root.querySelector("#sound-point").onclick = () => { const options = audioOptions(); if (options) return command("point", options); };
   root.querySelector("#clear-sounds")?.addEventListener("click", () => command("remove"));
   root.querySelectorAll("[data-remove-sound]").forEach(button => button.onclick = () => command("remove", { id: button.dataset.removeSound }));
   root.querySelectorAll("[data-quick]").forEach(button => button.onclick = () => command("quick", { tokenId: button.dataset.quick }));
@@ -210,6 +231,7 @@ function render() {
     const field = root.querySelector("#" + id);
     if (field && field.type !== "file" && (field.tagName === "INPUT" || [...field.options].some(o => o.value === value))) field.value = value;
   }
+  updateSoundForm();
   const selectToken = root.querySelector("#token-select");
   const fileInput = root.querySelector("#gif-file");
   const updateGif = () => {
