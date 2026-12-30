@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { GIF, attachGif, showGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
+import { clips } from "./clips.js";
 import { SOUNDS } from "./sound.js";
 import { sceneState, isPortal } from "./geometry.js";
 import { wallStyle } from "./overlays.js";
@@ -125,7 +126,7 @@ function render() {
     </section>
     <section class="section"><div class="section-head"><div><h2>Звуки</h2><p>Волны расходятся от источника и исчезают через три секунды. Звук проходит сквозь стены. Его услышат и ослеплённые персонажи.</p></div></div>
       <label>Режим<select id="sound-mode"><option value="once">Разовый сигнал</option><option value="loop">Постоянный · следует за токеном</option></select></label>
-      <label>Запись<select id="sound-clip"><option value="steps">Шаги</option><option value="url">Своя запись по ссылке</option></select></label>
+      <label>Запись<select id="sound-clip">${Object.entries(clips).map(([id,[label]]) => `<option value="${id}">${label}</option>`).join("")}<option value="url">Своя запись по ссылке</option></select></label>
       <label id="sound-url-label">Прямая HTTPS-ссылка на MP3, WAV или OGG<input id="sound-url" type="url"></label>
       <label>Источник<select id="sound-source"><option value="">Выбери существо или предмет</option>${objectOptions}</select></label>
       <label>Радиус слышимости, клетки<input id="sound-radius" type="number" min="1" max="200" value="8"></label>
@@ -201,7 +202,7 @@ function render() {
       OBR.notification.show("Введите прямую HTTPS-ссылку на запись.", "WARNING");
       return null;
     }
-    return { continuous, clip: custom ? url : "steps", radiusCells: radius() };
+    return { continuous, clip: custom ? url : root.querySelector("#sound-clip").value, radiusCells: radius() };
   };
   const updateSoundForm = () => {
     const loop = root.querySelector("#sound-mode").value === "loop";

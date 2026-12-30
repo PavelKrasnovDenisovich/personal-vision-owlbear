@@ -1,3 +1,3 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Звук игрока</title>
-<style>body{font:14px system-ui;background:#17232c;color:white;margin:8px}button{background:#355d69;color:white;padding:7px 12px;border:0;border-radius:6px;cursor:pointer}p{margin:4px 0}</style></head>
-<body><button id="enable">Включить звук</button><p id="status">Нажмите для воспроизведения шагов.</p><script type="module" src="/src/audio.js"></script></body></html>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Звуки рядом</title>
+<style>*{box-sizing:border-box}body{font:14px system-ui;background:#17232c;color:white;margin:8px}header,.row{display:flex;align-items:center;gap:6px;margin-bottom:5px}header{justify-content:space-between}button{background:#355d69;color:white;padding:5px 8px;border:0;border-radius:6px;cursor:pointer}button[aria-pressed=true]{background:#266249}.row{flex-wrap:wrap;border-top:1px solid #38515a;padding-top:5px}.row strong{width:100%;overflow-wrap:anywhere}p{margin:4px 0}</style></head>
+<body><header><strong>Звуки рядом</strong><button id="fold">Свернуть</button></header><main id="list"></main><p id="status" role="status"></p><script type="module" src="/src/audio.js"></script></body></html>

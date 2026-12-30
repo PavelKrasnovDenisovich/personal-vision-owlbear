@@ -2,7 +2,7 @@ import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
 import { listenGif } from "./gif.js";
 import { version as extensionVersion } from "../package.json";
 import { ambientPhase, lightPhase, stableId, syncNativeVision } from "./native-vision.js";
-import { audibleSounds, emitSound, resetSounds, setupAudioPanel, openAudioPanel, SOUNDS, syncHiddenSources, syncSounds } from "./sound.js";
+import { audibleSounds, emitSound, resetSounds, setupAudioPanel, soundBadges, openAudioPanel, SOUNDS, syncHiddenSources, syncSounds } from "./sound.js";
 import { beginQuick, quickAmbient, controls, syncControls, syncQuick, wallStyle } from "./overlays.js";
 import { DRAWN, RECORD, guides, guideId, sceneState, isPortal } from "./geometry.js";
 
@@ -443,6 +443,11 @@ OBR.onReady(async () => {
     const key = player.selection?.length === 1 ? player.selection[0] : null;
     if (key === selection) return;
     selection = key;
+    if (soundBadges.has(key)) {
+      void OBR.player.deselect([key]).catch(console.warn);
+      void openAudioPanel(soundBadges.get(key));
+      return;
+    }
     const portal = controls.get(key);
     if (!portal || pendingRadius) return;
     OBR.player.deselect([key]).catch(console.warn);
@@ -451,7 +456,7 @@ OBR.onReady(async () => {
 
   if (!gm) await OBR.tool.create({
     id: EXTENSION_ID + "/audio", icons: [{ icon: extensionUrl("./sound.svg").href, label: "Включить звук" }],
-    onClick() { void openAudioPanel(true); return false; }
+    onClick() { void openAudioPanel(); return false; }
   });
 
   // Dedicated click mode also works when selection is disabled by room permissions.
@@ -473,6 +478,7 @@ OBR.onReady(async () => {
         });
       } else {
         const point = event.pointerPosition;
+        if (soundBadges.has(event.target?.id)) { void openAudioPanel(soundBadges.get(event.target.id)); return false; }
         const distance = p => Math.hypot(p.position.x - point.x, p.position.y - point.y);
         const nearest = [...controls.values()].sort((a, b) => distance(a) - distance(b))[0];
         const target = controls.get(event.target?.id) || (nearest && distance(nearest) < cellSize * 0.6 && nearest);

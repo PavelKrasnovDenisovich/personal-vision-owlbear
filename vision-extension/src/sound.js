@@ -1,4 +1,4 @@
-import OBR, { buildCurve } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve, buildLabel } from "@owlbear-rodeo/sdk";
 import { stableId } from "./native-vision.js";
 
 export const SOUNDS = "ru.codex.personal-vision/sounds";
@@ -47,72 +47,79 @@ export async function syncHiddenSources(sounds, items) {
   if (changed) await OBR.scene.setMetadata({ [SOUNDS]: next });
 }
 
-const playing = new Map();
-let warned = false;
-
 const channel = "ru.codex.personal-vision/audio-player";
+const badgeKey = channel + "/badge";
+export const soundBadges = new Map();
 let currentAudio = {};
+let focused = null;
 let panelActive = false;
-let panelRequested = false;
+let opening = false;
+let hidden = new Set();
+let badgeQueue = Promise.resolve();
+let badgeDpi = 70;
 
+function syncBadges() {
+  const update = badgeQueue.then(async () => {
+    const wanted = new Map();
+    for (const [id,s] of Object.entries(currentAudio)) {
+      if (hidden.has(s.source) || (!s.continuous && Date.now()-s.time >= 3000)) continue;
+      const key = stableId(badgeKey + s.source);
+      const position = { x:s.position.x + badgeDpi * 0.4, y:s.position.y - badgeDpi * 0.4 };
+      wanted.set(key, buildLabel().id(key).name("Настроить звук").position(position)
+        .plainText("♪").fontSize(16).padding(4).backgroundColor("#184957").fillColor("#ffffff")
+        .layer("POPOVER").locked(false).disableHit(false).metadata({ [badgeKey]: s.source }).build());
+    }
+    const existing = await OBR.scene.local.getItems(i => i.metadata?.[badgeKey]);
+    const old = new Set(existing.map(i => i.id));
+    const remove = existing.filter(i => !wanted.has(i.id)).map(i => i.id);
+    if (remove.length) await OBR.scene.local.deleteItems(remove);
+    const add = [...wanted.values()].filter(i => !old.has(i.id));
+    if (add.length) await OBR.scene.local.addItems(add);
+    const moved = existing.filter(i => wanted.has(i.id) && (i.position.x !== wanted.get(i.id).position.x || i.position.y !== wanted.get(i.id).position.y));
+    if (moved.length) await OBR.scene.local.updateItems(moved, drafts => {
+      for (const i of drafts) i.position = wanted.get(i.id).position;
+    });
+    soundBadges.clear();
+    for (const [key,label] of wanted) soundBadges.set(key,label.metadata[badgeKey]);
+  });
+  badgeQueue = update.catch(console.warn);
+  return badgeQueue;
+}
 export function setupAudioPanel() {
   OBR.broadcast.onMessage(channel + "/ready", async ({ connectionId }) => {
     if (connectionId !== await OBR.player.getConnectionId()) return;
     panelActive = true;
-    for (const id of playing.keys()) stopClip(id);
+    opening = false;
+    await publishAudio();
+  });
+  OBR.broadcast.onMessage(channel + "/badge", async ({data, connectionId}) => {
+    if (connectionId !== await OBR.player.getConnectionId()) return;
+    if (data.hide) hidden.add(data.source); else hidden.delete(data.source);
+    await syncBadges();
     await publishAudio();
   });
   OBR.broadcast.onMessage(channel + "/closed", async ({ connectionId }) => {
     if (connectionId !== await OBR.player.getConnectionId()) return;
-    panelActive = panelRequested = false;
+    panelActive = opening = false;
   });
 }
-
 function publishAudio() {
-  return OBR.broadcast.sendMessage(channel, currentAudio, { destination: "LOCAL" });
+  return OBR.broadcast.sendMessage(channel, { sounds:currentAudio, hidden:[...hidden], focused }, { destination:"LOCAL" });
 }
-
-export async function openAudioPanel(manual = false) {
-  if (panelRequested && !manual) return;
-  panelRequested = true;
+export async function openAudioPanel(source = null) {
+  focused = source;
+  if (panelActive && await OBR.popover.getWidth(channel)) {
+    await OBR.popover.setHeight(channel, 225);
+    await OBR.broadcast.sendMessage(channel + "/expand", {}, { destination:"LOCAL" });
+    return publishAudio();
+  }
+  if (opening) return;
+  opening = true;
   try {
     await OBR.popover.open({ id: channel, url: new URL("./audio.html", location.href).href,
-      width: 235, height: 85, anchorReference: "POSITION", anchorPosition: { left: 70, top: 70 },
+      width: 285, height: 225, anchorReference: "POSITION", anchorPosition: { left: 70, top: 70 },
       disableClickAway: true });
-  } catch (error) { panelRequested = false; console.warn(error); }
-}
-
-function stopClip(id) {
-  const audio = playing.get(id);
-  if (!audio) return;
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
-  playing.delete(id);
-}
-
-function playClip(id, sound) {
-  const url = sound.clip && sound.clip !== "steps" ? sound.clip : new URL("./footsteps.wav", location.href).href;
-  if (!url.startsWith("https://") && !url.startsWith(location.origin + "/")) return;
-  const previous = playing.get(id);
-  if (previous?.src === url) return;
-  stopClip(id);
-  const audio = new Audio(url);
-  audio.loop = Boolean(sound.continuous);
-  audio.volume = 0.55;
-  playing.set(id, audio);
-  audio.onended = () => { if (playing.get(id) === audio) playing.delete(id); };
-  audio.play().catch(error => {
-    if (playing.get(id) !== audio) return;
-    if (error.name === "NotAllowedError") void openAudioPanel();
-    if (!warned) {
-      warned = true;
-      OBR.notification.show(error.name === "NotAllowedError" ?
-        "Нажмите «Включить звук» в открывшейся панели." :
-        "Не удалось воспроизвести запись. Проверьте адрес аудиофайла.", "WARNING");
-    }
-    playing.delete(id);
-  });
+  } finally { opening = false; }
 }
 
 // A one-shot keeps its original audience. A loop follows its source and
@@ -148,20 +155,21 @@ export function resetSounds() {
   known = null;
   currentAudio = {};
   if (panelActive) void publishAudio().catch(console.warn);
-  for (const id of playing.keys()) stopClip(id);
+  hidden.clear();
+  soundBadges.clear();
 }
 
-export function syncSounds(sounds, playerId, gm, dpi) {
+export async function syncSounds(sounds, playerId, gm, dpi) {
   const revision = ++generation;
   clearTimeout(timer);
   const recent = Object.entries(sounds || {}).filter(([, s]) =>
     s.continuous || Date.now() < s.time + duration);
-  for (const id of playing.keys()) if (!sounds?.[id]) stopClip(id);
-  currentAudio = gm ? {} : Object.fromEntries(recent.map(([id,s]) => [id, { clip:s.clip, continuous:s.continuous, time:s.time }]));
+  badgeDpi = dpi;
+  currentAudio = gm ? {} : Object.fromEntries(recent.map(([id,s]) => [id, {
+    source:s.sourceId || id, name:s.hidden ? "Источник звука" : s.name, clip:s.clip, continuous:s.continuous, time:s.time, position:s.position
+  }]));
+  await syncBadges();
   if (panelActive) void publishAudio().catch(console.warn);
-  if (!gm && !panelActive) for (const [id, sound] of recent) {
-    if (sound.continuous || !known?.has(id)) playClip(id, sound);
-  }
   if (!gm && known && recent.some(([id]) => !known.has(id))) {
     OBR.notification.show("Вы слышите звук.", "INFO");
   }
@@ -188,7 +196,9 @@ export function syncSounds(sounds, playerId, gm, dpi) {
     const expired = waves.filter(w => !ids.has(w.id));
     if (expired.length) {
       if (!first) await OBR.scene.local.deleteItems(expired.map(w => w.id));
-      for (const w of expired) waves.splice(waves.indexOf(w), 1);
+      for (const w of expired) { waves.splice(waves.indexOf(w), 1); delete currentAudio[w.eventId]; }
+      await syncBadges();
+      if (panelActive) void publishAudio().catch(console.warn);
     }
     if (!active.length || revision !== generation) return;
     const byId = new Map(active.map(w => [w.id, w]));
